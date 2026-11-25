@@ -171,10 +171,11 @@ export const MultipleChoiceExercise: React.FC<MultipleChoiceExerciseProps> = ({
 
   const { hiddenWord, options } = exercise;
 
-  const handleOptionClick = (opt: string) => {
+  const handleOptionClick = (opt: string, e: React.MouseEvent<HTMLButtonElement>) => {
     if (isSolved) return;
 
     if (opt.toLowerCase() === hiddenWord.toLowerCase()) {
+      e.currentTarget.blur();
       setIsSolved(true);
       setWrongOption(null);
       onSolve(sentenceIndex);
@@ -441,7 +442,7 @@ export const MultipleChoiceExercise: React.FC<MultipleChoiceExerciseProps> = ({
             <button
               type="button"
               key={oIdx}
-              onClick={() => handleOptionClick(opt)}
+              onClick={(e) => handleOptionClick(opt, e)}
               disabled={isSolved}
               className={`h-9 px-4 rounded-xl border text-sm font-semibold shadow-xs select-none transition active:scale-95 cursor-pointer ${btnClass}`}
             >

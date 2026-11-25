@@ -68,14 +68,31 @@ export const OwlTrack: React.FC<OwlTrackProps> = ({
   const scrollRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    if (scrollRef.current) {
-      if (solvedCount === 0) {
-        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-      } else {
-        const activeIdx = Math.min(solvedCount, totalQuestions - 1);
-        const owlEl = scrollRef.current.querySelector(`[data-owl-idx="${activeIdx}"]`);
-        if (owlEl) {
-          owlEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const container = scrollRef.current;
+    if (!container) return;
+
+    if (container.scrollHeight <= container.clientHeight) {
+      return;
+    }
+
+    if (solvedCount === 0) {
+      container.scrollTop = container.scrollHeight;
+    } else {
+      const activeIdx = Math.min(solvedCount, totalQuestions - 1);
+      const owlEl = container.querySelector<HTMLElement>(`[data-owl-idx="${activeIdx}"]`);
+      if (owlEl) {
+        const containerRect = container.getBoundingClientRect();
+        const owlRect = owlEl.getBoundingClientRect();
+        if (owlRect.top < containerRect.top) {
+          container.scrollTo({
+            top: Math.max(0, container.scrollTop - (containerRect.top - owlRect.top) - 8),
+            behavior: 'smooth',
+          });
+        } else if (owlRect.bottom > containerRect.bottom) {
+          container.scrollTo({
+            top: container.scrollTop + (owlRect.bottom - containerRect.bottom) + 8,
+            behavior: 'smooth',
+          });
         }
       }
     }
@@ -112,7 +129,7 @@ export const OwlTrack: React.FC<OwlTrackProps> = ({
       {/* Owls stack ending flush at the bottom of the screen */}
       <div
         ref={scrollRef}
-        className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain touch-pan-y scroll-touch flex flex-col justify-end items-center px-1 pb-2"
+        className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain touch-pan-y scroll-touch flex flex-col items-center px-1 pb-2"
       >
         <div className="mt-auto flex flex-col items-center gap-1.5 w-full">
           {orderedSlots.map((idx) => {

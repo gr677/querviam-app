@@ -15,12 +15,12 @@ html, body, #root {
   }
 }
 
-.h-dvh-safe {
+@utility h-dvh-safe {
   height: 100%;
   height: 100dvh;
 }
 
-.scroll-touch {
+@utility scroll-touch {
   -webkit-overflow-scrolling: touch;
 }
 

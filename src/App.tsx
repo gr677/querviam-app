@@ -1020,14 +1020,43 @@ export default function App() {
     }
   }, [targetLang, currentStory, practiceMode]);
 
-  // TTS references
+  // TTS & Scroll references
   const currentSentenceRef = useRef<number>(0);
   const isPlayingRef = useRef(false);
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const sentenceElementsRef = useRef<(HTMLDivElement | null)[]>([]);
+  const storyScrollRef = useRef<HTMLDivElement | null>(null);
+  const shouldAutoScrollSentenceRef = useRef(false);
   isPlayingRef.current = isPlaying;
 
-  // Keep active sentence centered on screen during reading & persist reading progress
+  const scrollSentenceIntoCenter = (index: number) => {
+    const el = sentenceElementsRef.current[index];
+    const container = storyScrollRef.current;
+    if (!el) return;
+    if (container && container.scrollHeight > container.clientHeight) {
+      const containerRect = container.getBoundingClientRect();
+      const elRect = el.getBoundingClientRect();
+      const targetTop =
+        container.scrollTop +
+        (elRect.top - containerRect.top) -
+        (container.clientHeight - elRect.height) / 2;
+      container.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: 'smooth',
+      });
+    } else if (container && container.scrollHeight <= container.clientHeight) {
+      // Everything already fits in the desktop viewport — no scroll needed
+      return;
+    } else {
+      el.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'nearest',
+      });
+    }
+  };
+
+  // Keep active sentence centered on screen ONLY during continuous reading/explicit navigation & persist reading progress
   useEffect(() => {
     if (activeSentenceIndex !== null) {
       setReadSentences((prev) => {
@@ -1040,14 +1069,12 @@ export default function App() {
         }
         return next;
       });
-      const el = sentenceElementsRef.current[activeSentenceIndex];
-      if (el) {
-        el.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-          inline: 'nearest',
-        });
+      if (shouldAutoScrollSentenceRef.current) {
+        shouldAutoScrollSentenceRef.current = false;
+        scrollSentenceIntoCenter(activeSentenceIndex);
       }
+    } else {
+      shouldAutoScrollSentenceRef.current = false;
     }
   }, [activeSentenceIndex, currentStoryKey]);
 
@@ -1324,6 +1351,7 @@ export default function App() {
         togglePlayAll();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
+        shouldAutoScrollSentenceRef.current = true;
         if (activeSentenceIndex !== null) {
           repeatSentence(activeSentenceIndex);
         } else if (currentStory && currentStory.sentences.length > 0) {
@@ -1337,6 +1365,7 @@ export default function App() {
             activeSentenceIndex === null
               ? 0
               : Math.min(activeSentenceIndex + 1, currentStory.sentences.length - 1);
+          shouldAutoScrollSentenceRef.current = true;
           repeatSentence(nextIdx);
         }
       } else if (e.key === 'ArrowUp') {
@@ -1347,6 +1376,7 @@ export default function App() {
             activeSentenceIndex === null
               ? 0
               : Math.max(activeSentenceIndex - 1, 0);
+          shouldAutoScrollSentenceRef.current = true;
           repeatSentence(prevIdx);
         }
       } else if (e.key === 'l' || e.key === 'L') {
@@ -1631,6 +1661,7 @@ export default function App() {
       return;
     }
 
+    shouldAutoScrollSentenceRef.current = true;
     setActiveSentenceIndex(index);
     currentSentenceRef.current = index;
 
@@ -3672,10 +3703,7 @@ export default function App() {
           isPractice={true}
           onReset={handleResetCurrentPractice}
           onSelectSentence={(idx) => {
-            const el = sentenceElementsRef.current[idx];
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            scrollSentenceIntoCenter(idx);
           }}
         />
       )}
@@ -3870,7 +3898,10 @@ export default function App() {
         )}
 
         {/* Story Sentences Area */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y scroll-touch px-3 sm:px-8 py-3 sm:py-6 max-w-4xl mx-auto w-full">
+        <div
+          ref={storyScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y scroll-touch px-3 sm:px-8 py-3 sm:py-6 max-w-4xl mx-auto w-full"
+        >
           {!currentStory ? (
             <div className="text-center py-20 text-slate-400 space-y-3">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 text-[#008450] flex items-center justify-center">
