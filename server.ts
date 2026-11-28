@@ -16,6 +16,14 @@ import {
   renderContactHtml,
 } from './src/server/seoPages';
 import { LANGUAGE_HUBS, EDITORIAL_ARTICLES } from './src/server/editorialContent';
+import {
+  FIFTY_ITALIAN_STORIES,
+  FIFTY_ITALIAN_STORY_FILENAMES,
+} from './src/server/italianStoriesData';
+import {
+  MULTILINGUAL_STORIES,
+  MULTILINGUAL_STORY_FILENAMES,
+} from './src/server/multilingualStoriesData';
 
 dotenv.config();
 
@@ -922,6 +930,22 @@ function seedSampleStories() {
 
   for (const s of samples) {
     fs.writeFileSync(path.join(EXPORTS_DIR, s.filename), JSON.stringify(s.data, null, 2), 'utf-8');
+  }
+
+  for (const item of FIFTY_ITALIAN_STORIES) {
+    fs.writeFileSync(
+      path.join(EXPORTS_DIR, item.filename),
+      JSON.stringify(item.story, null, 2),
+      'utf-8'
+    );
+  }
+
+  for (const item of MULTILINGUAL_STORIES) {
+    fs.writeFileSync(
+      path.join(EXPORTS_DIR, item.filename),
+      JSON.stringify(item.story, null, 2),
+      'utf-8'
+    );
   }
 }
 
@@ -3221,6 +3245,8 @@ Rules:
     'en_morgentur_i_oslo.json',
     'i_miei_amici_animali_intro.json',
     'prochazka_po_karlove_moste.json',
+    ...FIFTY_ITALIAN_STORY_FILENAMES,
+    ...MULTILINGUAL_STORY_FILENAMES,
   ]);
 
   // Save story endpoint - User stories remain 100% private in client localStorage.

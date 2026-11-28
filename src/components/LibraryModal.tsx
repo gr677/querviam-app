@@ -229,10 +229,16 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
     if (filterDifficulty !== 'all') {
       const itemDiff = (meta.difficulty || '').toLowerCase();
       const targetDiff = filterDifficulty.toLowerCase();
-      if (targetDiff === 'introduction') {
-        if (!itemDiff.includes('introduction')) return false;
-      } else if (targetDiff.includes('master')) {
-        if (!itemDiff.includes('master')) return false;
+      if (targetDiff.includes('intro') || targetDiff.includes('a0')) {
+        if (!itemDiff.includes('intro') && !itemDiff.includes('a0') && !itemDiff.includes('a1')) return false;
+      } else if (targetDiff.includes('begin') || targetDiff.includes('a1-a2')) {
+        if (!itemDiff.includes('begin') && !itemDiff.includes('a1') && !itemDiff.includes('a2')) return false;
+      } else if (targetDiff.includes('intermed') || targetDiff.includes('b1') || targetDiff.includes('b2')) {
+        if (!itemDiff.includes('intermed') && !itemDiff.includes('b1') && !itemDiff.includes('b2')) return false;
+      } else if (targetDiff.includes('advan') || targetDiff.includes('c1')) {
+        if (!itemDiff.includes('advan') && !itemDiff.includes('c1')) return false;
+      } else if (targetDiff.includes('master') || targetDiff.includes('c2')) {
+        if (!itemDiff.includes('master') && !itemDiff.includes('c2')) return false;
       } else if (meta.difficulty !== filterDifficulty) {
         return false;
       }

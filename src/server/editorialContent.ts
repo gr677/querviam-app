@@ -1,3 +1,6 @@
+import { FIFTY_ITALIAN_EDITORIAL_ARTICLES } from './italianStoriesData';
+import { MULTILINGUAL_EDITORIAL_ARTICLES } from './multilingualStoriesData';
+
 export interface EditorialSentence {
   target: string;
   en: string;
@@ -1324,6 +1327,8 @@ export const EDITORIAL_ARTICLES: EditorialArticle[] = [
       },
     ],
   },
+  ...FIFTY_ITALIAN_EDITORIAL_ARTICLES,
+  ...MULTILINGUAL_EDITORIAL_ARTICLES,
 ];
 
 export function getArticleBySlug(slug: string): EditorialArticle | undefined {
