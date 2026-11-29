@@ -233,7 +233,10 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
         if (!itemDiff.includes('intro') && !itemDiff.includes('a0') && !itemDiff.includes('a1')) return false;
       } else if (targetDiff.includes('begin') || targetDiff.includes('a1-a2')) {
         if (!itemDiff.includes('begin') && !itemDiff.includes('a1') && !itemDiff.includes('a2')) return false;
-      } else if (targetDiff.includes('intermed') || targetDiff.includes('b1') || targetDiff.includes('b2')) {
+      } else if (targetDiff.includes('upper') || targetDiff.includes('b2')) {
+        if (!itemDiff.includes('upper') && !itemDiff.includes('b2')) return false;
+      } else if (targetDiff.includes('intermed') || targetDiff.includes('b1')) {
+        if (itemDiff.includes('upper') || itemDiff.includes('b2')) return false;
         if (!itemDiff.includes('intermed') && !itemDiff.includes('b1') && !itemDiff.includes('b2')) return false;
       } else if (targetDiff.includes('advan') || targetDiff.includes('c1')) {
         if (!itemDiff.includes('advan') && !itemDiff.includes('c1')) return false;
@@ -653,7 +656,8 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
               <option value="all">{t.allLevels}</option>
               <option value="Introduction (A0-A1)">{t.diffIntro}</option>
               <option value="Beginner (A1-A2)">{t.diffBeginner}</option>
-              <option value="Intermediate (B1-B2)">{t.diffIntermediate}</option>
+              <option value="Intermediate (B1)">{t.diffIntermediate}</option>
+              <option value="Upper-Intermediate (B2)">{t.diffUpperIntermediate || 'Upper-Intermediate (B2)'}</option>
               <option value="Advanced (C1-C2)">{t.diffAdvanced}</option>
               <option value="Master (Literary & Poetic C2+)">{t.diffMaster}</option>
             </select>
@@ -971,7 +975,8 @@ export const LibraryModal: React.FC<LibraryModalProps> = ({
                     <option value="all">{t.allLevels}</option>
                     <option value="Introduction (A0-A1)">{t.diffIntro}</option>
                     <option value="Beginner (A1-A2)">{t.diffBeginner}</option>
-                    <option value="Intermediate (B1-B2)">{t.diffIntermediate}</option>
+                    <option value="Intermediate (B1)">{t.diffIntermediate}</option>
+                    <option value="Upper-Intermediate (B2)">{t.diffUpperIntermediate || 'Upper-Intermediate (B2)'}</option>
                     <option value="Advanced (C1-C2)">{t.diffAdvanced}</option>
                     <option value="Master (Literary & Poetic C2+)">{t.diffMaster}</option>
                   </select>

@@ -3440,13 +3440,17 @@ export default function App() {
                 </div>
                 <div className="space-y-1 bg-white/95 p-2 rounded-xl border border-amber-200/80 shadow-2xs">
                   {[
-                    { val: 'Introduction', label: t.diffIntro },
+                    { val: 'Introduction (A0-A1)', label: t.diffIntro },
                     { val: 'Beginner (A1-A2)', label: t.diffBeginner },
-                    { val: 'Intermediate (B1-B2)', label: t.diffIntermediate },
+                    { val: 'Intermediate (B1)', label: t.diffIntermediate },
+                    { val: 'Upper-Intermediate (B2)', label: t.diffUpperIntermediate || 'Upper-Intermediate (B2)' },
                     { val: 'Advanced (C1-C2)', label: t.diffAdvanced },
                     { val: 'Master (C2+)', label: t.diffMaster },
                   ].map((d) => {
-                    const isSelected = difficulty === d.val;
+                    const isSelected =
+                      difficulty === d.val ||
+                      (d.val === 'Introduction (A0-A1)' && difficulty === 'Introduction') ||
+                      (d.val === 'Intermediate (B1)' && difficulty === 'Intermediate (B1-B2)');
                     return (
                       <div key={d.val} className="space-y-0.5">
                         <label
@@ -3966,8 +3970,10 @@ export default function App() {
                         const val = currentStory._meta?.difficulty || difficulty;
                         if (val.includes('Intro')) return t.diffIntro;
                         if (val.includes('Beginner') || val.includes('A1')) return t.diffBeginner;
+                        if (val.includes('Upper') || val.includes('B2')) return t.diffUpperIntermediate;
                         if (val.includes('Intermediate') || val.includes('B1')) return t.diffIntermediate;
                         if (val.includes('Advanced') || val.includes('C1')) return t.diffAdvanced;
+                        if (val.includes('Master') || val.includes('C2')) return t.diffMaster;
                         return val;
                       })()}
                     </span>

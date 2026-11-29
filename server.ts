@@ -1853,6 +1853,9 @@ async function startServer() {
 
       const isIntroduction = (difficulty || '').toLowerCase().includes('introduction');
       const isMaster = (difficulty || '').toLowerCase().includes('master');
+      const isUpperIntermediate =
+        (difficulty || '').toLowerCase().includes('upper') ||
+        (difficulty || '').toLowerCase().includes('b2');
       const isNativeMastery = targetLang.toLowerCase().trim() === baseLang.toLowerCase().trim();
 
       let difficultyGuideline = `Difficulty Level: ${difficulty}`;
@@ -1862,6 +1865,11 @@ async function startServer() {
 - Keep sentences short (3 to 6 words maximum per sentence).
 - Simple subject-verb-object structures without complex subordinate clauses.
 - Focus on high-frequency, tangible words that elementary/primary school children understand effortlessly.`;
+      } else if (isUpperIntermediate) {
+        difficultyGuideline = `Difficulty Level: Upper-Intermediate (CEFR B2).
+- Use rich, varied vocabulary, natural idioms, and authentic syntactic patterns of modern native speakers.
+- Incorporate complex sentence architecture: relative clauses, conditional statements, subjunctive moods where relevant in ${targetLang}, and diverse discourse markers.
+- Maintain natural narrative and conversational depth with engaging lexical precision.`;
       } else if (isMaster) {
         const specList = Array.isArray(masterSpecialties) && masterSpecialties.length > 0
           ? masterSpecialties.join('; ')

@@ -68,6 +68,7 @@ export interface TranslationDictionary {
   diffIntro: string;
   diffBeginner: string;
   diffIntermediate: string;
+  diffUpperIntermediate?: string;
   diffAdvanced: string;
   tenseFocus: string;
   tenseMixed: string;
@@ -872,9 +873,10 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
   baseLangLearningFrom: '🗣️ I Speak',
   learningPair: 'Learning Pair',
   difficultyLevel: 'Difficulty Level',
-  diffIntro: 'Introduction',
+  diffIntro: 'Introduction (A0-A1)',
   diffBeginner: 'Beginner (A1-A2)',
-  diffIntermediate: 'Intermediate (B1-B2)',
+  diffIntermediate: 'Intermediate (B1)',
+  diffUpperIntermediate: 'Upper-Intermediate (B2)',
   diffAdvanced: 'Advanced (C1-C2)',
   tenseFocus: 'Tense Focus',
   tenseMixed: 'Natural / Mixed Tenses',
