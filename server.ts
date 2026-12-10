@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   renderStoriesCatalogHtml,
   renderLanguageHubHtml,
@@ -1775,6 +1775,19 @@ function classifyGeminiError(err: any): {
   };
 }
 
+const ACTIVE_GEMINI_TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
+
+function createGeminiClient(apiKey?: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey: apiKey || process.env.GEMINI_API_KEY,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
 // In-Memory Story Cache to prevent redundant Gemini API calls and token waste
 const storyCache = new Map<string, any>();
 const storyDictionaryCache = new Map<string, any>();
@@ -1967,22 +1980,10 @@ ${isDiscussion ? '- Format as natural dialogue alternating between Speaker A and
         });
       }
 
-      const ai = new GoogleGenAI({
-        httpOptions: {
-          headers: {
-            'User-Agent': 'aistudio-build'
-          }
-        }
-      });
-      
-      // Prioritize ultra-fast flash-lite and flash models to prevent reverse proxy 524 timeouts
-      const candidateModels = [
-        'gemini-3.1-flash-lite',
-        'gemini-flash-latest',
-        'gemini-2.5-flash',
-        'gemini-3.8-flash'
-      ];
-      const maxOutputTokens = 8192;
+      const ai = createGeminiClient(apiKey);
+
+      // Prioritize ultra-fast flash-lite and gemini-4-hydrogen models to prevent timeouts and 404/quota failures
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
       let lastError = null;
       const modelAttempts: Array<{ model: string; attempt: number; code: string; message: string }> = [];
@@ -1992,13 +1993,13 @@ ${isDiscussion ? '- Format as natural dialogue alternating between Speaker A and
         properties: {
           title_target: { type: Type.STRING },
           title_en: { type: Type.STRING },
-          contentType: { type: Type.STRING },
+          contentType: { type: Type.STRING, enum: ['story', 'discussion'] },
           sentences: {
             type: Type.ARRAY,
             items: {
               type: Type.OBJECT,
               properties: {
-                speaker: { type: Type.STRING },
+                speaker: { type: Type.STRING, enum: ['A', 'B'] },
                 target: { type: Type.STRING },
                 en: { type: Type.STRING },
                 verbs: {
@@ -2011,7 +2012,7 @@ ${isDiscussion ? '- Format as natural dialogue alternating between Speaker A and
                       contextForm: { type: Type.STRING },
                       moodAndTense: { type: Type.STRING },
                       personNumber: { type: Type.STRING },
-                      regularOrIrregular: { type: Type.STRING },
+                      regularOrIrregular: { type: Type.STRING, enum: ['regular', 'irregular'] },
                       grammaticalNote: { type: Type.STRING },
                       conjugations: {
                         type: Type.OBJECT,
@@ -2083,15 +2084,17 @@ ${isDiscussion ? '- Format as natural dialogue alternating between Speaker A and
       for (const modelName of candidateModels) {
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
+            const config: any = {
+              responseMimeType: 'application/json',
+              responseSchema: storySchema,
+            };
+            if (modelName === 'gemini-4-hydrogen') {
+              config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+            }
             result = await ai.models.generateContent({
               model: modelName,
               contents: systemInstruction,
-              config: {
-                responseMimeType: 'application/json',
-                responseSchema: storySchema,
-                maxOutputTokens,
-                thinkingConfig: { thinkingBudget: 0 },
-              }
+              config,
             });
             if (result && result.text) break;
           } catch (mErr: any) {
@@ -2104,8 +2107,11 @@ ${isDiscussion ? '- Format as natural dialogue alternating between Speaker A and
               code: classified.code,
               message: mErr.message || String(mErr),
             });
+            if (classified.code === 'ERR_GEMINI_AUTH_FAILED' || classified.code === 'ERR_GEMINI_SAFETY_BLOCK') {
+              break;
+            }
             if (attempt === 0) {
-              await new Promise(r => setTimeout(r, 1200));
+              await new Promise(r => setTimeout(r, 900));
             }
           }
         }
@@ -2271,9 +2277,7 @@ Requirements for each question:
 - correctIndex: 0, 1, 2, or 3.
 - explanation: A concise 1-sentence explanation in ${baseLang} citing the evidence from that sentence.`;
 
-      const ai = new GoogleGenAI({
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
+      const ai = createGeminiClient(apiKey);
 
       const quizSchema = {
         type: Type.OBJECT,
@@ -2301,7 +2305,7 @@ Requirements for each question:
         required: ['questions']
       };
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -2419,11 +2423,9 @@ For each grammar point, provide:
         required: ['grammarBites']
       };
 
-      const ai = new GoogleGenAI({
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -2503,11 +2505,9 @@ Tasks:
         required: ['reply_target', 'reply_base'],
       };
 
-      const ai = new GoogleGenAI({
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -2611,12 +2611,9 @@ CRITICAL INSTRUCTIONS & FACT-CHECKING REQUIREMENTS:
         required: ['etymology', 'connection', 'fun_fact', 'cognates'],
       };
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -2753,12 +2750,9 @@ Return a JSON object with:
         required: ['translation'],
       };
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -2884,12 +2878,9 @@ CRITICAL REQUIREMENTS:
         ],
       };
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -3038,12 +3029,9 @@ CRITICAL REQUIREMENTS:
         required: ['infinitive', 'translation', 'conjugations'],
       };
 
-      const ai = new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
+      const ai = createGeminiClient(apiKey);
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let result = null;
 
       for (const model of candidateModels) {
@@ -3135,9 +3123,7 @@ CRITICAL REQUIREMENTS:
         });
       }
 
-      const ai = new GoogleGenAI({
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
+      const ai = createGeminiClient(apiKey);
 
       const isSameLang = targetLang.trim().toLowerCase() === baseLang.trim().toLowerCase();
       const wordListCompact = batchWords.map((b) => `${b.w}@${b.s}`).join(', ');
@@ -3179,7 +3165,7 @@ Rules:
         required: ['entries'],
       };
 
-      const candidateModels = ['gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
       let normalized: Array<{
         word: string;
         baseForm?: string;
@@ -3190,15 +3176,17 @@ Rules:
 
       for (const modelName of candidateModels) {
         try {
+          const dictConfig: any = {
+            responseMimeType: 'application/json',
+            responseSchema: schema,
+          };
+          if (modelName === 'gemini-4-hydrogen') {
+            dictConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+          }
           const result = await ai.models.generateContent({
             model: modelName,
             contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-              responseSchema: schema,
-              temperature: 0.15,
-              maxOutputTokens: 4096,
-            },
+            config: dictConfig,
           });
           if (!result?.text) continue;
 
