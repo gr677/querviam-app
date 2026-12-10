@@ -1,4 +1,4 @@
-export type PracticeMode = 'off' | 'cloze' | 'multipleChoice' | 'scramble' | 'scrambleEasy' | 'scrambleVoice' | 'quiz';
+export type PracticeMode = 'off' | 'cloze' | 'multipleChoice' | 'scramble' | 'scrambleEasy' | 'scrambleVoice' | 'quiz' | 'crossword';
 export type ContentType = 'story' | 'discussion';
 
 export interface VerbConjugationItem {

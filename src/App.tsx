@@ -58,6 +58,7 @@ import { isChinese, extractChineseStoryWords } from './utils/chineseUtils';
 import { VerbModal } from './components/VerbModal';
 import { FlashcardsModal } from './components/FlashcardsModal';
 import { ComprehensionQuizView } from './components/ComprehensionQuizView';
+import { CrosswordView } from './components/CrosswordView';
 import { QuizPrepAdvertModal } from './components/QuizPrepAdvertModal';
 import { GrammarBitesModal } from './components/GrammarBitesModal';
 import { StudySheetModal } from './components/StudySheetModal';
@@ -452,6 +453,13 @@ export default function App() {
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [isQuizPrepOpen, setIsQuizPrepOpen] = useState(false);
   const [isQuizPrepReady, setIsQuizPrepReady] = useState(false);
+
+  // Crossword activity state (100% client-side, zero AI cost)
+  const [crosswordSeedNonce, setCrosswordSeedNonce] = useState(0);
+  const [crosswordUserGrid, setCrosswordUserGrid] = useState<Record<string, string>>({});
+  const [crosswordRevealedCells, setCrosswordRevealedCells] = useState<Set<string>>(new Set());
+  const [crosswordSolvedIds, setCrosswordSolvedIds] = useState<Set<string>>(new Set());
+  const [crosswordTotalEntries, setCrosswordTotalEntries] = useState(0);
 
   const [hasCelebrated, setHasCelebrated] = useState(false);
   const [readSentences, setReadSentences] = useState<Set<number>>(new Set());
@@ -961,6 +969,11 @@ export default function App() {
     setScrambleVoicePlaced({});
     setQuizSolved(new Set());
     setQuizAnswers({});
+    setCrosswordSeedNonce(0);
+    setCrosswordUserGrid({});
+    setCrosswordRevealedCells(new Set());
+    setCrosswordSolvedIds(new Set());
+    setCrosswordTotalEntries(0);
     setHasCelebrated(false);
     setRecordedAudios({});
     setPronunciationScores({});
@@ -998,6 +1011,18 @@ export default function App() {
       if (currentStoryKey) {
         saveStoryPracticeState(currentStoryKey, { quizSolved: [], quizAnswers: {}, hasCelebrated: false });
       }
+    } else if (practiceMode === 'crossword') {
+      setCrosswordUserGrid({});
+      setCrosswordRevealedCells(new Set());
+      setCrosswordSolvedIds(new Set());
+      if (currentStoryKey) {
+        saveStoryPracticeState(currentStoryKey, {
+          crosswordUserGrid: {},
+          crosswordRevealedCells: [],
+          crosswordSolvedIds: [],
+          hasCelebrated: false,
+        });
+      }
     }
     setPracticeResetNonce((n) => n + 1);
     setHasCelebrated(false);
@@ -1009,13 +1034,27 @@ export default function App() {
     if (practiceMode === 'scramble' || practiceMode === 'scrambleEasy') return scrambleSolved.size;
     if (practiceMode === 'scrambleVoice') return scrambleVoiceSolved.size;
     if (practiceMode === 'quiz') return quizSolved.size;
+    if (practiceMode === 'crossword') return crosswordSolvedIds.size;
     return 0;
-  }, [practiceMode, clozeSolved, mcSolved, scrambleSolved, scrambleVoiceSolved, quizSolved]);
+  }, [practiceMode, clozeSolved, mcSolved, scrambleSolved, scrambleVoiceSolved, quizSolved, crosswordSolvedIds]);
 
-  // If target language is Chinese and user is on cloze or scramble mode, fall back cleanly to multiple choice
+  const practiceTotalCount = useMemo(() => {
+    if (practiceMode === 'quiz' && quizQuestions.length > 0) return quizQuestions.length;
+    if (practiceMode === 'crossword' && crosswordTotalEntries > 0) return crosswordTotalEntries;
+    return currentStory?.sentences.length || 0;
+  }, [practiceMode, quizQuestions.length, crosswordTotalEntries, currentStory]);
+
+  // If target language is Chinese and user is on letter/space-dependent mode, fall back cleanly to multiple choice
   useEffect(() => {
     const isTargetChinese = isChinese(targetLang) || isChinese(currentStory?._meta?.targetLang);
-    if (isTargetChinese && (practiceMode === 'cloze' || practiceMode === 'scramble' || practiceMode === 'scrambleEasy' || practiceMode === 'scrambleVoice')) {
+    if (
+      isTargetChinese &&
+      (practiceMode === 'cloze' ||
+        practiceMode === 'scramble' ||
+        practiceMode === 'scrambleEasy' ||
+        practiceMode === 'scrambleVoice' ||
+        practiceMode === 'crossword')
+    ) {
       setPracticeMode('multipleChoice');
     }
   }, [targetLang, currentStory, practiceMode]);
@@ -1327,7 +1366,8 @@ export default function App() {
       if (
         target &&
         (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
-          target.isContentEditable)
+          target.isContentEditable ||
+          Boolean(target.closest('[data-crossword-interactive="true"]')))
       ) {
         return;
       }
@@ -1506,10 +1546,7 @@ export default function App() {
     }
   };
 
-  const timerTotalQuestions =
-    practiceMode === 'quiz' && currentStory?.quiz?.length
-      ? currentStory.quiz.length
-      : currentStory?.sentences.length || 0;
+  const timerTotalQuestions = practiceTotalCount;
 
   // Timer streak & completion check
   useEffect(() => {
@@ -2595,6 +2632,10 @@ export default function App() {
       }
       setQuizSolved(new Set(saved.quizSolved || []));
       setQuizAnswers(saved.quizAnswers || {});
+      setCrosswordSeedNonce(saved.crosswordSeedNonce || 0);
+      setCrosswordUserGrid(saved.crosswordUserGrid || {});
+      setCrosswordRevealedCells(new Set(saved.crosswordRevealedCells || []));
+      setCrosswordSolvedIds(new Set(saved.crosswordSolvedIds || []));
       setHasCelebrated(Boolean(saved.hasCelebrated));
     } else {
       const lastMode = getLastPracticeMode();
@@ -2622,6 +2663,11 @@ export default function App() {
       }
       setQuizSolved(new Set());
       setQuizAnswers({});
+      setCrosswordSeedNonce(0);
+      setCrosswordUserGrid({});
+      setCrosswordRevealedCells(new Set());
+      setCrosswordSolvedIds(new Set());
+      setCrosswordTotalEntries(0);
       setHasCelebrated(false);
     }
   }, [currentStoryKey]);
@@ -2682,8 +2728,37 @@ export default function App() {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         setIsSidebarMobileOpen(false);
       }
+    } else if (mode === 'crossword') {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setIsSidebarMobileOpen(false);
+      }
     }
   };
+
+  const handleCrosswordStateChange = React.useCallback(
+    (update: {
+      seedNonce: number;
+      userGrid: Record<string, string>;
+      revealedCells: string[];
+      solvedIds: string[];
+      totalEntries: number;
+    }) => {
+      setCrosswordSeedNonce(update.seedNonce);
+      setCrosswordUserGrid(update.userGrid);
+      setCrosswordRevealedCells(new Set(update.revealedCells));
+      setCrosswordSolvedIds(new Set(update.solvedIds));
+      setCrosswordTotalEntries(update.totalEntries);
+      if (currentStoryKey) {
+        saveStoryPracticeState(currentStoryKey, {
+          crosswordSeedNonce: update.seedNonce,
+          crosswordUserGrid: update.userGrid,
+          crosswordRevealedCells: update.revealedCells,
+          crosswordSolvedIds: update.solvedIds,
+        });
+      }
+    },
+    [currentStoryKey]
+  );
 
   const handleQuizAnswer = (questionIdx: number, selectedOptIdx: number, isCorrect: boolean) => {
     setQuizAnswers((prev) => {
@@ -2717,7 +2792,7 @@ export default function App() {
 
   // Trigger celebration confetti
   useEffect(() => {
-    const totalLines = currentStory?.sentences.length || 0;
+    const totalLines = practiceTotalCount;
     const isPracticeActive = practiceMode !== 'off';
 
     if (isPracticeActive && totalLines > 0 && activeSolvedCount === totalLines && !hasCelebrated) {
@@ -2735,7 +2810,7 @@ export default function App() {
     } else if (activeSolvedCount < totalLines && hasCelebrated) {
       setHasCelebrated(false);
     }
-  }, [activeSolvedCount, currentStory, practiceMode, hasCelebrated, currentStoryKey]);
+  }, [activeSolvedCount, practiceTotalCount, practiceMode, hasCelebrated, currentStoryKey]);
 
   const matchingVoices = availableVoices.filter((v) => {
     const langObj = LANGUAGES.find((l) => l.name === targetLang);
@@ -2928,10 +3003,15 @@ export default function App() {
                       { val: 'multipleChoice', label: `🎯 ${t.modeMultipleChoice}` },
                       { val: 'scramble', label: `🧩 ${t.modeScramble}` },
                       { val: 'scrambleVoice', label: `🎧 ${t.modeScrambleVoice || 'Scramble (from Dictation)'}` },
+                      { val: 'crossword', label: `🟩 ${t.modeCrossword || 'Crossword Puzzle'}` },
                       { val: 'quiz', label: `❓ ${t.modeQuiz}` },
                     ].map((m) => {
                       const isDisabledForChinese =
-                        isTargetChinese && (m.val === 'cloze' || m.val === 'scramble' || m.val === 'scrambleVoice');
+                        isTargetChinese &&
+                        (m.val === 'cloze' ||
+                          m.val === 'scramble' ||
+                          m.val === 'scrambleVoice' ||
+                          m.val === 'crossword');
 
                       return (
                         <label
@@ -2940,7 +3020,9 @@ export default function App() {
                             isDisabledForChinese
                               ? m.val === 'cloze'
                                 ? t.chineseClozeTooltip
-                                : t.chineseScrambleTooltip
+                                : m.val === 'crossword'
+                                  ? t.chineseCrosswordTooltip || t.chineseClozeTooltip
+                                  : t.chineseScrambleTooltip
                               : undefined
                           }
                           className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg transition font-medium ${
@@ -2991,7 +3073,7 @@ export default function App() {
                     <div className="flex items-center gap-1.5">
                       <span className="font-bold text-slate-700">{t.solved}:</span>
                       <span className="font-mono font-extrabold text-[#008450] bg-white px-2 py-0.5 rounded-md border border-emerald-200 shadow-2xs">
-                        {activeSolvedCount} / {currentStory.sentences.length}
+                        {activeSolvedCount} / {practiceTotalCount}
                       </span>
                     </div>
 
@@ -3701,7 +3783,7 @@ export default function App() {
       {/* Owl Track for Practice Modes (Hidden in Reading Mode) */}
       {currentStory && practiceMode !== 'off' && (
         <OwlTrack
-          totalQuestions={currentStory.sentences.length}
+          totalQuestions={practiceTotalCount}
           solvedCount={activeSolvedCount}
           baseLang={baseLang}
           isPractice={true}
@@ -4173,7 +4255,7 @@ export default function App() {
               )}
 
               {/* 100% Exercise Completion Challenge Card */}
-              {practiceMode !== 'off' && currentStory.sentences.length > 0 && activeSolvedCount === currentStory.sentences.length && (
+              {practiceMode !== 'off' && practiceTotalCount > 0 && activeSolvedCount === practiceTotalCount && (
                 <div className="p-4 sm:p-5 rounded-2xl bg-linear-to-r from-amber-500 via-emerald-600 to-teal-600 text-white shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4 animate-scale-up border border-emerald-400/40 mb-2">
                   <div className="flex items-center gap-3.5">
                     <div className="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 shadow-inner">
@@ -4185,7 +4267,7 @@ export default function App() {
                           {t.completeBadge}
                         </span>
                         <span className="text-xs text-emerald-100 font-semibold">
-                          {currentStory.sentences.length} {t.ofWord} {currentStory.sentences.length} {t.solved}
+                          {practiceTotalCount} {t.ofWord} {practiceTotalCount} {t.solved}
                         </span>
                       </div>
                       <h3 className="text-base sm:text-lg font-black tracking-tight mt-0.5">
@@ -4209,7 +4291,23 @@ export default function App() {
                 </div>
               )}
 
-              {practiceMode === 'quiz' ? (
+              {practiceMode === 'crossword' ? (
+                <CrosswordView
+                  story={currentStory}
+                  storyKey={currentStoryKey}
+                  targetLang={currentStory?._meta?.targetLang || targetLang}
+                  baseLang={baseLang}
+                  savedSeedNonce={crosswordSeedNonce}
+                  savedUserGrid={crosswordUserGrid}
+                  savedRevealedCells={crosswordRevealedCells}
+                  savedSolvedIds={crosswordSolvedIds}
+                  resetNonce={practiceResetNonce}
+                  onStateChange={handleCrosswordStateChange}
+                  onSpeak={(txt) => speakText(txt)}
+                  onSpeakSentence={(idx) => repeatSentence(idx)}
+                  onExitCrossword={() => handleSelectPracticeMode('off')}
+                />
+              ) : practiceMode === 'quiz' ? (
                 <ComprehensionQuizView
                   story={currentStory}
                   questions={quizQuestions}
@@ -4766,12 +4864,12 @@ export default function App() {
                         </span>
                       </div>
                       <h4 className="font-bold text-slate-900 text-sm leading-snug">
-                        {practiceMode !== 'off' && activeSolvedCount === currentStory.sentences.length
+                        {practiceMode !== 'off' && practiceTotalCount > 0 && activeSolvedCount === practiceTotalCount
                           ? t.challengeFriendHeading
                           : t.shareCardHeading}
                       </h4>
                       <p className="text-xs text-slate-600 mt-1 leading-snug">
-                        {practiceMode !== 'off' && activeSolvedCount === currentStory.sentences.length
+                        {practiceMode !== 'off' && practiceTotalCount > 0 && activeSolvedCount === practiceTotalCount
                           ? t.shareCardBeatDesc
                           : t.shareCardDesc}
                       </p>
@@ -4810,12 +4908,12 @@ export default function App() {
                       </div>
                       <div>
                         <h4 className="font-bold text-slate-900 text-sm leading-tight">
-                          {practiceMode !== 'off' && activeSolvedCount === currentStory.sentences.length
+                          {practiceMode !== 'off' && practiceTotalCount > 0 && activeSolvedCount === practiceTotalCount
                             ? t.challengeFriendHeading
                             : t.shareCardHeading}
                         </h4>
                         <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                          {practiceMode !== 'off' && activeSolvedCount === currentStory.sentences.length
+                          {practiceMode !== 'off' && practiceTotalCount > 0 && activeSolvedCount === practiceTotalCount
                             ? t.shareCardBeatDesc
                             : t.shareCardDesc}
                         </p>

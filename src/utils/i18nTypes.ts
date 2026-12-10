@@ -48,6 +48,8 @@ export interface TranslationDictionary {
   modeScrambleVoiceDesc?: string;
   modeScrambleEasy: string;
   modeScrambleEasyDesc: string;
+  modeCrossword?: string;
+  modeCrosswordDesc?: string;
   solved: string;
   resetScoreTooltip: string;
   moreActivities: string;
@@ -315,6 +317,31 @@ export interface TranslationDictionary {
   chineseQuizOnlyNote: string;
   chineseClozeTooltip: string;
   chineseScrambleTooltip: string;
+  chineseCrosswordTooltip?: string;
+  backToReading?: string;
+  crosswordTitle?: string;
+  crosswordWordsLabel?: string;
+  crosswordGridLabel?: string;
+  crosswordNewGridBtn?: string;
+  crosswordNewGridTooltip?: string;
+  crosswordCompletedHeading?: string;
+  crosswordCompletedDesc?: string;
+  crosswordPlayAnotherBtn?: string;
+  crosswordAcrossLabel?: string;
+  crosswordDownLabel?: string;
+  crosswordLettersLabel?: string;
+  crosswordAccentsNormalized?: string;
+  crosswordHideContext?: string;
+  crosswordShowContext?: string;
+  crosswordSpeakWordTooltip?: string;
+  crosswordSpeakSentenceTooltip?: string;
+  crosswordHearSentence?: string;
+  crosswordCheckWordBtn?: string;
+  crosswordRevealLetterBtn?: string;
+  crosswordRevealWordBtn?: string;
+  crosswordKeyboardHint?: string;
+  crosswordNotEnoughWordsTitle?: string;
+  crosswordNotEnoughWordsDesc?: string;
   shareStory: string;
   shareShort: string;
   shareStoryTitle: string;
@@ -856,6 +883,8 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
   modeScrambleVoiceDesc: 'Listen to native voice audio to rebuild sentences',
   modeScrambleEasy: 'Scramble (Easy)',
   modeScrambleEasyDesc: 'Assisted tile ordering',
+  modeCrossword: 'Crossword Puzzle',
+  modeCrosswordDesc: 'Build intersecting story words from clues — matched to your CEFR level',
   solved: 'Solved',
   resetScoreTooltip: 'Reset score to zero',
   moreActivities: 'More Activities & Tools',
@@ -1613,4 +1642,33 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
   loadMoreWordsBtn: (count) => `Load ${count} remaining words`,
   noDictionaryMatches: 'No words match your search or filter.',
   wordsCountBadge: (count) => `${count} words`,
+
+  // Crossword Practice Mode
+  backToReading: 'Back to Reading',
+  crosswordTitle: 'Story Crossword',
+  crosswordWordsLabel: 'words',
+  crosswordGridLabel: 'grid',
+  crosswordNewGridBtn: 'New Grid',
+  crosswordNewGridTooltip: 'Build another crossword layout from this story',
+  crosswordCompletedHeading: 'Crossword Solved!',
+  crosswordCompletedDesc: 'Tap any solved word below to hear pronunciation and review its meaning.',
+  crosswordPlayAnotherBtn: 'Try Another Grid',
+  crosswordAcrossLabel: 'Across',
+  crosswordDownLabel: 'Down',
+  crosswordLettersLabel: 'letters',
+  crosswordAccentsNormalized: 'type without accents',
+  crosswordHideContext: 'Hide Sentence',
+  crosswordShowContext: 'Story Hint',
+  crosswordSpeakWordTooltip: 'Hear word pronunciation',
+  crosswordSpeakSentenceTooltip: 'Hear story sentence hint',
+  crosswordHearSentence: 'Hear Clue',
+  crosswordCheckWordBtn: 'Check Word',
+  crosswordRevealLetterBtn: 'Reveal Letter',
+  crosswordRevealWordBtn: 'Reveal Word',
+  crosswordKeyboardHint: 'Click cell twice or press Space to switch Across / Down',
+  crosswordNotEnoughWordsTitle: 'Not enough intersecting words for a crossword',
+  crosswordNotEnoughWordsDesc:
+    'This passage is too short to form intersecting crossword words. Try a longer story or switch to Multiple Choice or Comprehension Quiz.',
+  chineseCrosswordTooltip:
+    'Letter-grid crosswords are disabled for Chinese because words are written with logographic characters without spaces. Please use Multiple Choice or Comprehension Quiz instead!',
 };

@@ -237,6 +237,10 @@ export interface StoryPracticeState {
   quizQuestions?: QuizQuestion[];
   quizSolved?: number[];
   quizAnswers?: Record<number, number>; // questionIdx -> selectedOptionIdx
+  crosswordSeedNonce?: number;
+  crosswordUserGrid?: Record<string, string>;
+  crosswordRevealedCells?: string[];
+  crosswordSolvedIds?: string[];
   hasCelebrated?: boolean;
 }
 
