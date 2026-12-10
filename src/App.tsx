@@ -2905,35 +2905,37 @@ export default function App() {
             </div>
           </div>
 
-          <button
-            id="tour-build-generate"
-            onClick={handleGenerate}
-            disabled={isGenerating || isTopicEmptyOrDefault}
-            title={
-              isTopicEmptyOrDefault
-                ? t.enterTopicTooltip
-                : t.createStory
-            }
-            className={`w-full py-2.5 px-4 font-bold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2 ${
-              sidebarTab === 'practice' ? 'hidden lg:flex' : 'flex'
-            } ${
-              isGenerating || isTopicEmptyOrDefault
-                ? 'bg-slate-200 text-slate-400 border border-slate-300/70 cursor-not-allowed shadow-none'
-                : 'bg-[#008450] hover:bg-[#006b40] text-white shadow-sm cursor-pointer active:scale-98'
-            }`}
-          >
-            {isGenerating ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                <span>{t.creatingStory}</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className={`w-4 h-4 ${isTopicEmptyOrDefault ? 'text-slate-400' : 'text-emerald-100'}`} />
-                <span>{t.createStory}</span>
-              </>
-            )}
-          </button>
+          {!isPhoneDevice && (
+            <button
+              id="tour-build-generate"
+              onClick={handleGenerate}
+              disabled={isGenerating || isTopicEmptyOrDefault}
+              title={
+                isTopicEmptyOrDefault
+                  ? t.enterTopicTooltip
+                  : t.createStory
+              }
+              className={`w-full py-2.5 px-4 font-bold text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-2 ${
+                sidebarTab === 'practice' ? 'hidden lg:flex' : 'flex'
+              } ${
+                isGenerating || isTopicEmptyOrDefault
+                  ? 'bg-slate-200 text-slate-400 border border-slate-300/70 cursor-not-allowed shadow-none'
+                  : 'bg-[#008450] hover:bg-[#006b40] text-white shadow-sm cursor-pointer active:scale-98'
+              }`}
+            >
+              {isGenerating ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                  <span>{t.creatingStory}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className={`w-4 h-4 ${isTopicEmptyOrDefault ? 'text-slate-400' : 'text-emerald-100'}`} />
+                  <span>{t.createStory}</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Sidebar Tabs: Build vs Practice (Desktop Only - on phones use bottom nav) */}
@@ -3468,6 +3470,7 @@ export default function App() {
                 {/* In-Card Create Story Action on Phones (Always immediately accessible right under topic input) */}
                 {isPhoneDevice && (
                   <button
+                    id="tour-build-generate"
                     type="button"
                     onClick={() => {
                       topicInputRef.current?.blur();
