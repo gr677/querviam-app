@@ -188,6 +188,23 @@ export interface TranslationDictionary {
   cognatesLabel: string;
   copyToNotes: string;
   copiedToNotes: string;
+  checkPronunciation?: string;
+  practiceWordIsolated?: string;
+  practiceWordIsolatedDesc?: string;
+  sayWordInstruction?: (word: string) => string;
+  tapToRecordWord?: string;
+  listeningSpeakWord?: string;
+  stopAndScore?: string;
+  listenYourVoice?: string;
+  listenNativeSpeaker?: string;
+  tryAnotherAttempt?: string;
+  attemptNumber?: (num: number) => string;
+  perfectScoreBadge?: string;
+  greatScoreBadge?: string;
+  closeScoreBadge?: string;
+  retryScoreBadge?: string;
+  viewArticulatoryGuide?: string;
+  micUnavailableNote?: string;
 
   // Flashcards Modal
   flashcardsTitle: string;
@@ -1023,6 +1040,23 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
   cognatesLabel: '🏷️ Related Cognates',
   copyToNotes: 'Copy to Study Notes',
   copiedToNotes: 'Copied to notes!',
+  checkPronunciation: 'Check Pronunciation',
+  practiceWordIsolated: 'Practice Word Pronunciation',
+  practiceWordIsolatedDesc: 'Record your voice pronouncing this isolated word for instant scoring and feedback',
+  sayWordInstruction: (word) => `Say "${word}" clearly`,
+  tapToRecordWord: 'Record Your Pronunciation',
+  listeningSpeakWord: 'Listening... speak clearly!',
+  stopAndScore: 'Stop & Score',
+  listenYourVoice: 'Your Voice',
+  listenNativeSpeaker: 'Native Audio',
+  tryAnotherAttempt: 'Practice Again',
+  attemptNumber: (num) => `Take #${num}`,
+  perfectScoreBadge: 'Perfect Pronunciation! 🎯',
+  greatScoreBadge: 'Great Accent! ✨',
+  closeScoreBadge: 'Good Effort · Close! 💪',
+  retryScoreBadge: 'Try Again · Check Tips Below 👄',
+  viewArticulatoryGuide: 'View Tongue & Mouth Placement Guide',
+  micUnavailableNote: 'Microphone permission or SpeechRecognition is not available on this device.',
 
   // Flashcards Modal
   flashcardsTitle: 'Flashcards & Vocabulary',

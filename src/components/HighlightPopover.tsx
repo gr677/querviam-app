@@ -26,6 +26,7 @@ import { getT } from '../utils/translations';
 import { getQuickTranslation } from '../utils/quickDictionary';
 import { isCjkText, getWordPinyin } from '../utils/textUtils';
 import { getQuickPronunciationGuide } from '../utils/pronunciationUtils';
+import { IsolatedWordPronunciationChecker } from './IsolatedWordPronunciationChecker';
 import { logAnalyticsEvent } from '../utils/analytics';
 
 interface HighlightPopoverProps {
@@ -365,6 +366,21 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Practice Isolated Word Pronunciation Checker */}
+          <IsolatedWordPronunciationChecker
+            word={cleanWord}
+            targetLang={targetLang}
+            baseLang={baseLang}
+            ipa={pronunciationInfo.ipa}
+            onSpeakNative={(speed) => handlePlaySpeed(speed || 1.0)}
+            onOpenArticulatoryGuide={() => {
+              setShowPronunciation(true);
+              if (!hasLoadedSpecificPronunciation) {
+                handleFetchPhonetician();
+              }
+            }}
+          />
 
           {/* Interactive Pronunciation & Tongue Placement Guide */}
           {showPronunciation && (
