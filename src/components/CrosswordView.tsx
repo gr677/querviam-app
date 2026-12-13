@@ -245,7 +245,7 @@ export const CrosswordView: React.FC<CrosswordViewProps> = ({
     setActiveCoord({ row, col });
     const el = inputRefs.current[`${row},${col}`];
     if (el) {
-      el.focus();
+      el.focus({ preventScroll: true });
       el.select();
     }
   }, []);

@@ -50,6 +50,8 @@ export interface TranslationDictionary {
   modeScrambleEasyDesc: string;
   modeCrossword?: string;
   modeCrosswordDesc?: string;
+  modeWordMatch?: string;
+  modeWordMatchDesc?: string;
   solved: string;
   resetScoreTooltip: string;
   moreActivities: string;
@@ -359,6 +361,27 @@ export interface TranslationDictionary {
   crosswordKeyboardHint?: string;
   crosswordNotEnoughWordsTitle?: string;
   crosswordNotEnoughWordsDesc?: string;
+  wordMatchTitle?: string;
+  wordMatchPairsLabel?: string;
+  wordMatchTapPairsTab?: string;
+  wordMatchMemoryTab?: string;
+  wordMatchTimeLabel?: string;
+  wordMatchStreakLabel?: string;
+  wordMatchAudioToggleTooltip?: string;
+  wordMatchAudioBtn?: string;
+  wordMatchNewSetBtn?: string;
+  wordMatchCompletedHeading?: string;
+  wordMatchAccuracyLabel?: string;
+  wordMatchBestStreakLabel?: string;
+  wordMatchNextSetBtn?: string;
+  wordMatchPlayAgainBtn?: string;
+  wordMatchEmptyTitle?: string;
+  wordMatchEmptyDesc?: string;
+  difficultyRegenTitle?: string;
+  difficultyRegenDesc?: (level: string) => string;
+  difficultyRegenTopicLabel?: string;
+  difficultyRegenConfirmBtn?: string;
+  difficultyRegenCancelBtn?: string;
   shareStory: string;
   shareShort: string;
   shareStoryTitle: string;
@@ -888,7 +911,7 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
 
   // Sidebar Practice Tab
   practiceActivity: 'Practice Activity',
-  modeOff: 'Reading Mode',
+  modeOff: 'Reading',
   modeOffDesc: 'Full text & audio listen',
   modeCloze: 'Spelling (Fill in the blanks)',
   modeClozeDesc: 'Type missing keywords and practice spelling',
@@ -902,6 +925,8 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
   modeScrambleEasyDesc: 'Assisted tile ordering',
   modeCrossword: 'Crossword Puzzle',
   modeCrosswordDesc: 'Build intersecting story words from clues — matched to your CEFR level',
+  modeWordMatch: 'Word Match',
+  modeWordMatchDesc: 'Match target-language words with their translations in Sprint or Memory Flip',
   solved: 'Solved',
   resetScoreTooltip: 'Reset score to zero',
   moreActivities: 'More Activities & Tools',
@@ -1705,4 +1730,29 @@ export const ENGLISH_TRANSLATIONS: TranslationDictionary = {
     'This passage is too short to form intersecting crossword words. Try a longer story or switch to Multiple Choice or Comprehension Quiz.',
   chineseCrosswordTooltip:
     'Letter-grid crosswords are disabled for Chinese because words are written with logographic characters without spaces. Please use Multiple Choice or Comprehension Quiz instead!',
+
+  // Word Match Practice Mode
+  wordMatchTitle: 'Word Match',
+  wordMatchPairsLabel: 'pairs',
+  wordMatchTapPairsTab: 'Tap Pairs',
+  wordMatchMemoryTab: 'Memory Flip',
+  wordMatchTimeLabel: 'Time',
+  wordMatchStreakLabel: 'Streak',
+  wordMatchAudioToggleTooltip: 'Toggle automatic spoken pronunciation on tap',
+  wordMatchAudioBtn: 'Audio',
+  wordMatchNewSetBtn: 'New Words',
+  wordMatchCompletedHeading: 'Round Complete!',
+  wordMatchAccuracyLabel: 'accuracy',
+  wordMatchBestStreakLabel: 'best streak',
+  wordMatchNextSetBtn: 'Next Word Set',
+  wordMatchPlayAgainBtn: 'Play Again',
+  wordMatchEmptyTitle: 'Need more word pairs for Word Match',
+  wordMatchEmptyDesc:
+    'Open the Story Dictionary once to cache vocabulary translations for this story, or return to Reading.',
+  difficultyRegenTitle: 'Create Story at New Level?',
+  difficultyRegenDesc: (level: string) =>
+    `Do you want to create a new story with the same topic at difficulty level ${level}?`,
+  difficultyRegenTopicLabel: 'Same topic',
+  difficultyRegenConfirmBtn: 'Yes, Create Story',
+  difficultyRegenCancelBtn: 'Not Now',
 };

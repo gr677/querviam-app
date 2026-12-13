@@ -59,6 +59,7 @@ import { VerbModal } from './components/VerbModal';
 import { FlashcardsModal } from './components/FlashcardsModal';
 import { ComprehensionQuizView } from './components/ComprehensionQuizView';
 import { CrosswordView } from './components/CrosswordView';
+import { WordMatchView } from './components/WordMatchView';
 import { QuizPrepAdvertModal } from './components/QuizPrepAdvertModal';
 import { GrammarBitesModal } from './components/GrammarBitesModal';
 import { StudySheetModal } from './components/StudySheetModal';
@@ -461,10 +462,30 @@ export default function App() {
   const [crosswordSolvedIds, setCrosswordSolvedIds] = useState<Set<string>>(new Set());
   const [crosswordTotalEntries, setCrosswordTotalEntries] = useState(0);
 
+  // Word Match activity state (100% client-side, zero AI cost)
+  const [wordMatchSolvedCount, setWordMatchSolvedCount] = useState(0);
+  const [wordMatchTotalCount, setWordMatchTotalCount] = useState(0);
+
   const [hasCelebrated, setHasCelebrated] = useState(false);
   const [readSentences, setReadSentences] = useState<Set<number>>(new Set());
   const [practiceResetNonce, setPracticeResetNonce] = useState(0);
+  const [difficultyRegenPrompt, setDifficultyRegenPrompt] = useState<{
+    difficultyVal: string;
+    difficultyLabel: string;
+    topic: string;
+  } | null>(null);
   const loadedStoryKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    if (!difficultyRegenPrompt) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDifficultyRegenPrompt(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [difficultyRegenPrompt]);
 
   // Unique identifier for current story to persist activities locally across sessions
   const currentStoryKey = useMemo(() => {
@@ -974,6 +995,8 @@ export default function App() {
     setCrosswordRevealedCells(new Set());
     setCrosswordSolvedIds(new Set());
     setCrosswordTotalEntries(0);
+    setWordMatchSolvedCount(0);
+    setWordMatchTotalCount(0);
     setHasCelebrated(false);
     setRecordedAudios({});
     setPronunciationScores({});
@@ -1023,6 +1046,8 @@ export default function App() {
           hasCelebrated: false,
         });
       }
+    } else if (practiceMode === 'wordMatch') {
+      setWordMatchSolvedCount(0);
     }
     setPracticeResetNonce((n) => n + 1);
     setHasCelebrated(false);
@@ -1035,14 +1060,16 @@ export default function App() {
     if (practiceMode === 'scrambleVoice') return scrambleVoiceSolved.size;
     if (practiceMode === 'quiz') return quizSolved.size;
     if (practiceMode === 'crossword') return crosswordSolvedIds.size;
+    if (practiceMode === 'wordMatch') return wordMatchSolvedCount;
     return 0;
-  }, [practiceMode, clozeSolved, mcSolved, scrambleSolved, scrambleVoiceSolved, quizSolved, crosswordSolvedIds]);
+  }, [practiceMode, clozeSolved, mcSolved, scrambleSolved, scrambleVoiceSolved, quizSolved, crosswordSolvedIds, wordMatchSolvedCount]);
 
   const practiceTotalCount = useMemo(() => {
     if (practiceMode === 'quiz' && quizQuestions.length > 0) return quizQuestions.length;
     if (practiceMode === 'crossword' && crosswordTotalEntries > 0) return crosswordTotalEntries;
+    if (practiceMode === 'wordMatch' && wordMatchTotalCount > 0) return wordMatchTotalCount;
     return currentStory?.sentences.length || 0;
-  }, [practiceMode, quizQuestions.length, crosswordTotalEntries, currentStory]);
+  }, [practiceMode, quizQuestions.length, crosswordTotalEntries, wordMatchTotalCount, currentStory]);
 
   // If target language is Chinese and user is on letter/space-dependent mode, fall back cleanly to multiple choice
   useEffect(() => {
@@ -1067,6 +1094,41 @@ export default function App() {
   const storyScrollRef = useRef<HTMLDivElement | null>(null);
   const shouldAutoScrollSentenceRef = useRef(false);
   isPlayingRef.current = isPlaying;
+
+  const scrollStoryToTop = React.useCallback(() => {
+    shouldAutoScrollSentenceRef.current = false;
+    if (storyScrollRef.current) {
+      storyScrollRef.current.scrollTop = 0;
+      try {
+        storyScrollRef.current.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        storyScrollRef.current.scrollTop = 0;
+      }
+    }
+    if (typeof window !== 'undefined') {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      } catch {
+        window.scrollTo(0, 0);
+      }
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!currentStoryKey) return;
+    scrollStoryToTop();
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      scrollStoryToTop();
+      timerId = setTimeout(scrollStoryToTop, 60);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [currentStoryKey, scrollStoryToTop]);
 
   const scrollSentenceIntoCenter = (index: number) => {
     const el = sentenceElementsRef.current[index];
@@ -1778,13 +1840,13 @@ export default function App() {
   };
 
   // Generate Story
-  const handleGenerate = async () => {
-    if (isTopicEmptyOrDefault || isGenerating) return;
-    const isMaster = difficulty.includes('Master');
-    const topicToSend = promptInput.trim();
+  const runGenerateStory = async (topicToSend: string, targetDifficulty: string) => {
+    if (!topicToSend.trim() || isGenerating) return;
+    const isMaster = targetDifficulty.includes('Master');
+    const cleanTopic = topicToSend.trim();
 
     const startTime = Date.now();
-    setGeneratingTopic(topicToSend);
+    setGeneratingTopic(cleanTopic);
     stopAudio();
     setIsGenerating(true);
     setIsGenerationReady(false);
@@ -1792,11 +1854,11 @@ export default function App() {
 
     try {
       const payload = {
-        prompt: topicToSend,
+        prompt: cleanTopic,
         isFact,
         targetLang,
         baseLang,
-        difficulty,
+        difficulty: targetDifficulty,
         tense,
         length,
         contentType,
@@ -1849,6 +1911,7 @@ export default function App() {
       saveStoryPracticeState(localKey, { practiceMode: 'off' });
       setCurrentStory(data);
       setCurrentStoryFilename(localKey);
+      requestAnimationFrame(scrollStoryToTop);
 
       // Stories are stored 100% privately in local client storage on this device
 
@@ -1866,8 +1929,8 @@ export default function App() {
       // Record anonymous story generation in private server analytics
       logAnalyticsEvent('story_generated', {
         language: targetLang,
-        topic: generatingTopic || promptInput,
-        difficulty,
+        topic: cleanTopic,
+        difficulty: targetDifficulty,
         length,
         contentType,
       });
@@ -1901,6 +1964,11 @@ export default function App() {
       setIsGenerating(false);
       setIsGenerationReady(false);
     }
+  };
+
+  const handleGenerate = async () => {
+    if (isTopicEmptyOrDefault || isGenerating) return;
+    await runGenerateStory(promptInput.trim(), difficulty);
   };
 
   const handleCopyErrorDiagnostics = () => {
@@ -2728,12 +2796,17 @@ export default function App() {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         setIsSidebarMobileOpen(false);
       }
-    } else if (mode === 'crossword') {
+    } else if (mode === 'crossword' || mode === 'wordMatch') {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         setIsSidebarMobileOpen(false);
       }
     }
   };
+
+  const handleWordMatchProgress = React.useCallback((solved: number, total: number) => {
+    setWordMatchSolvedCount(solved);
+    setWordMatchTotalCount(total);
+  }, []);
 
   const handleCrosswordStateChange = React.useCallback(
     (update: {
@@ -3006,6 +3079,7 @@ export default function App() {
                       { val: 'scramble', label: `🧩 ${t.modeScramble}` },
                       { val: 'scrambleVoice', label: `🎧 ${t.modeScrambleVoice || 'Scramble (from Dictation)'}` },
                       { val: 'crossword', label: `🟩 ${t.modeCrossword || 'Crossword Puzzle'}` },
+                      { val: 'wordMatch', label: `🃏 ${t.modeWordMatch || 'Word Match'}` },
                       { val: 'quiz', label: `❓ ${t.modeQuiz}` },
                     ].map((m) => {
                       const isDisabledForChinese =
@@ -3534,7 +3608,7 @@ export default function App() {
                   ].map((d) => {
                     const isSelected =
                       difficulty === d.val ||
-                      (d.val === 'Introduction (A0-A1)' && difficulty === 'Introduction') ||
+                      (d.val === 'Introduction (A0-A1)' && (difficulty === 'Introduction' || difficulty === 'Intro (A1)')) ||
                       (d.val === 'Intermediate (B1)' && difficulty === 'Intermediate (B1-B2)');
                     return (
                       <div key={d.val} className="space-y-0.5">
@@ -3554,8 +3628,20 @@ export default function App() {
                               value={d.val}
                               checked={isSelected}
                               onChange={(e) => {
-                                setDifficulty(e.target.value);
-                                if (e.target.value === 'Master (C2+)') {
+                                const nextVal = e.target.value;
+                                setDifficulty(nextVal);
+                                const loadedTopic = currentStory
+                                  ? (currentStory._meta?.prompt || currentStory.title_en || currentStory.title_target || '').trim()
+                                  : '';
+                                if (!isSelected && isTopicEmptyOrDefault && currentStory && loadedTopic && !isGenerating) {
+                                  setDifficultyRegenPrompt({
+                                    difficultyVal: nextVal,
+                                    difficultyLabel: d.label,
+                                    topic: loadedTopic,
+                                  });
+                                  return;
+                                }
+                                if (nextVal === 'Master (C2+)') {
                                   setIsMasterModalOpen(true);
                                 }
                               }}
@@ -3989,7 +4075,7 @@ export default function App() {
         {/* Story Sentences Area */}
         <div
           ref={storyScrollRef}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y scroll-touch px-3 sm:px-8 py-3 sm:py-6 max-w-4xl mx-auto w-full"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain [overflow-anchor:none] touch-pan-y scroll-touch px-3 sm:px-8 py-3 sm:py-6 max-w-4xl mx-auto w-full"
         >
           {!currentStory ? (
             <div className="text-center py-20 text-slate-400 space-y-3">
@@ -4309,6 +4395,19 @@ export default function App() {
                   onSpeak={(txt) => speakText(txt)}
                   onSpeakSentence={(idx) => repeatSentence(idx)}
                   onExitCrossword={() => handleSelectPracticeMode('off')}
+                />
+              ) : practiceMode === 'wordMatch' ? (
+                <WordMatchView
+                  story={currentStory}
+                  storyKey={currentStoryKey}
+                  targetLang={currentStory?._meta?.targetLang || targetLang}
+                  baseLang={baseLang}
+                  customHighlights={customHighlights}
+                  resetNonce={practiceResetNonce}
+                  onProgressChange={handleWordMatchProgress}
+                  onSpeak={(txt) => speakText(txt)}
+                  onOpenDictionary={() => setIsDictionaryOpen(true)}
+                  onExitWordMatch={() => handleSelectPracticeMode('off')}
                 />
               ) : practiceMode === 'quiz' ? (
                 <ComprehensionQuizView
@@ -5231,6 +5330,8 @@ export default function App() {
           setPromptInput(story.title_target || story.title_en || story._meta?.prompt || '');
           applyStoryMetadata(story);
           setSidebarTab('practice');
+          scrollStoryToTop();
+          requestAnimationFrame(scrollStoryToTop);
         }}
         onStoryDeleted={(deletedFilename) => {
           clearStoryPracticeState(deletedFilename);
@@ -5502,7 +5603,11 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setErrorMessage(null);
-                  handleGenerate();
+                  if (!isTopicEmptyOrDefault) {
+                    handleGenerate();
+                  } else if (generatingTopic) {
+                    runGenerateStory(generatingTopic, difficulty);
+                  }
                 }}
                 className="w-full sm:w-auto flex-1 py-2 px-3 bg-[#008450] hover:bg-[#006e43] text-white text-xs font-bold rounded-xl shadow-xs transition cursor-pointer active:scale-95"
               >
@@ -5515,6 +5620,96 @@ export default function App() {
                 className="w-full sm:w-auto py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
               >
                 {t.dismissBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Popup when clicking a different Difficulty Level with empty Topic & loaded Story */}
+      {difficultyRegenPrompt && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDifficultyRegenPrompt(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="difficulty-regen-title"
+            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#008450] border border-emerald-200 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 id="difficulty-regen-title" className="text-base font-extrabold text-slate-900 leading-snug">
+                    {t.difficultyRegenTitle || 'Create Story at New Level?'}
+                  </h3>
+                  <p className="text-xs font-medium text-slate-500 mt-0.5 truncate">
+                    {difficultyRegenPrompt.difficultyLabel}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDifficultyRegenPrompt(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                aria-label={t.close || 'Close'}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-sm text-slate-700 leading-relaxed">
+              {t.difficultyRegenDesc
+                ? t.difficultyRegenDesc(difficultyRegenPrompt.difficultyLabel)
+                : `Do you want to create a new story with the same topic at difficulty level ${difficultyRegenPrompt.difficultyLabel}?`}
+            </p>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-700">
+              <span className="font-bold text-slate-500">
+                {t.difficultyRegenTopicLabel || 'Same topic'}:
+              </span>{' '}
+              <span className="font-semibold text-slate-900">{difficultyRegenPrompt.topic}</span>
+            </div>
+
+            {difficultyRegenPrompt.difficultyVal === 'Master (C2+)' && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDifficultyRegenPrompt(null);
+                    setIsMasterModalOpen(true);
+                  }}
+                  className="text-xs font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+                >
+                  {t.chooseDomainsBtn || 'Choose domains...'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDifficultyRegenPrompt(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer whitespace-nowrap"
+              >
+                {t.difficultyRegenCancelBtn || 'Not Now'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const pending = difficultyRegenPrompt;
+                  setDifficultyRegenPrompt(null);
+                  setDifficulty(pending.difficultyVal);
+                  runGenerateStory(pending.topic, pending.difficultyVal);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#008450] hover:bg-[#006e43] text-white text-xs font-bold shadow-xs transition cursor-pointer active:scale-95 whitespace-nowrap"
+              >
+                {t.difficultyRegenConfirmBtn || 'Yes, Create Story'}
               </button>
             </div>
           </div>
