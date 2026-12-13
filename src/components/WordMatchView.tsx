@@ -699,10 +699,10 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
         </div>
       )}
 
-      {/* Memory Flip Two-Column Board */}
+      {/* Memory Flip Two-Column Board with Synced Row Numbers */}
       {!isCompleted && variant === 'memory' && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-          <div className="grid grid-cols-2 gap-3 sm:gap-5">
+        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-5 shadow-xs space-y-2 sm:space-y-2.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_22px_minmax(0,1fr)] gap-2 sm:gap-3 items-center">
             <div
               className={`text-[11px] font-bold uppercase tracking-wider px-1 transition-colors ${
                 flippedCardIds.length === 1 && firstFlippedMemoryCard?.side === 'translation'
@@ -712,6 +712,7 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
             >
               {targetLang}
             </div>
+            <div className="text-[10px] font-bold text-slate-300 text-center select-none">#</div>
             <div
               className={`text-[11px] font-bold uppercase tracking-wider px-1 transition-colors ${
                 flippedCardIds.length === 1 && firstFlippedMemoryCard?.side === 'target'
@@ -723,119 +724,127 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-5 items-start">
-            {/* Target Language Memory Column */}
-            <div className="space-y-2.5">
-              {memoryLeftCards.map((card) => {
-                const isMatched = matchedIds.has(card.pairId);
-                const isFlipped = flippedCardIds.includes(card.cardId);
-                const isFaceUp = isMatched || isFlipped;
-                const isWrong = isMemoryMismatch && isFlipped;
-                const isSameColumnBlocked =
-                  !isFaceUp &&
-                  flippedCardIds.length === 1 &&
-                  firstFlippedMemoryCard?.side === 'target';
-                const showPinyin =
-                  isFaceUp && isCjkText(card.text, targetLang) ? getWordPinyin(card.text) : '';
+          <div className="space-y-1.5 sm:space-y-2.5">
+            {memoryLeftCards.map((leftCard, rowIdx) => {
+              const rightCard = memoryRightCards[rowIdx];
+              if (!rightCard) return null;
 
-                return (
+              const leftMatched = matchedIds.has(leftCard.pairId);
+              const leftFlipped = flippedCardIds.includes(leftCard.cardId);
+              const leftFaceUp = leftMatched || leftFlipped;
+              const leftWrong = isMemoryMismatch && leftFlipped;
+              const leftBlocked =
+                !leftFaceUp &&
+                flippedCardIds.length === 1 &&
+                firstFlippedMemoryCard?.side === 'target';
+              const showLeftPinyin =
+                leftFaceUp && isCjkText(leftCard.text, targetLang) ? getWordPinyin(leftCard.text) : '';
+
+              const rightMatched = matchedIds.has(rightCard.pairId);
+              const rightFlipped = flippedCardIds.includes(rightCard.cardId);
+              const rightFaceUp = rightMatched || rightFlipped;
+              const rightWrong = isMemoryMismatch && rightFlipped;
+              const rightBlocked =
+                !rightFaceUp &&
+                flippedCardIds.length === 1 &&
+                firstFlippedMemoryCard?.side === 'translation';
+
+              return (
+                <div
+                  key={`${leftCard.cardId}_${rightCard.cardId}`}
+                  className="grid grid-cols-[minmax(0,1fr)_22px_minmax(0,1fr)] gap-2 sm:gap-3 items-stretch"
+                >
+                  {/* Target Language Card */}
                   <button
-                    key={card.cardId}
                     type="button"
-                    disabled={isMatched || isMemoryLocked || isSameColumnBlocked}
-                    onClick={() => handleFlipMemoryCard(card)}
-                    className={`w-full min-h-[56px] px-3.5 py-2.5 rounded-xl border transition flex items-center gap-2 ${
-                      isFaceUp ? 'justify-between text-left' : 'justify-center text-center'
+                    disabled={leftMatched || isMemoryLocked || leftBlocked}
+                    onClick={() => handleFlipMemoryCard(leftCard)}
+                    className={`w-full min-h-[44px] sm:min-h-[54px] px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border transition flex items-center gap-1.5 sm:gap-2 ${
+                      leftFaceUp ? 'justify-between text-left' : 'justify-center text-center'
                     } ${
-                      isMatched
+                      leftMatched
                         ? 'bg-emerald-50/60 border-emerald-200 text-emerald-700/70 opacity-55 cursor-default'
-                        : isWrong
+                        : leftWrong
                           ? 'bg-rose-50 border-rose-400 text-rose-800 ring-2 ring-rose-300'
-                          : isFlipped
+                          : leftFlipped
                             ? 'bg-emerald-50 border-[#008450] text-emerald-950 ring-2 ring-[#008450]/30 shadow-xs'
-                            : isSameColumnBlocked
+                            : leftBlocked
                               ? 'bg-emerald-950/60 border-emerald-900/50 text-emerald-200/50 opacity-55 cursor-not-allowed'
                               : 'bg-emerald-950 hover:bg-emerald-900 border-emerald-800 text-emerald-100 shadow-xs cursor-pointer active:scale-[0.98]'
                     }`}
                   >
-                    {isFaceUp ? (
+                    {leftFaceUp ? (
                       <>
                         <div className="min-w-0">
                           <span
-                            dir={card.isRtl ? 'rtl' : 'ltr'}
-                            className="block text-sm sm:text-base font-bold leading-snug break-words"
+                            dir={leftCard.isRtl ? 'rtl' : 'ltr'}
+                            className="block text-xs sm:text-base font-bold leading-tight break-words"
                           >
-                            {card.text}
+                            {leftCard.text}
                           </span>
-                          {showPinyin && (
-                            <span className="block text-[11px] text-slate-500 font-medium">
-                              {showPinyin}
+                          {showLeftPinyin && (
+                            <span className="block text-[10px] sm:text-[11px] text-slate-500 font-medium">
+                              {showLeftPinyin}
                             </span>
                           )}
                         </div>
-                        {isMatched ? (
+                        {leftMatched ? (
                           <CheckCircle2 className="w-4 h-4 text-[#008450] shrink-0" />
                         ) : (
                           <Volume2 className="w-3.5 h-3.5 text-[#008450] shrink-0" />
                         )}
                       </>
                     ) : (
-                      <span className="text-base font-extrabold select-none">?</span>
+                      <span className="text-sm sm:text-base font-extrabold select-none">?</span>
                     )}
                   </button>
-                );
-              })}
-            </div>
 
-            {/* I Speak (Base Language) Memory Column */}
-            <div className="space-y-2.5">
-              {memoryRightCards.map((card) => {
-                const isMatched = matchedIds.has(card.pairId);
-                const isFlipped = flippedCardIds.includes(card.cardId);
-                const isFaceUp = isMatched || isFlipped;
-                const isWrong = isMemoryMismatch && isFlipped;
-                const isSameColumnBlocked =
-                  !isFaceUp &&
-                  flippedCardIds.length === 1 &&
-                  firstFlippedMemoryCard?.side === 'translation';
+                  {/* Synced Row Number */}
+                  <div
+                    aria-hidden="true"
+                    className={`flex items-center justify-center text-[11px] font-bold tabular-nums select-none transition-colors ${
+                      leftFlipped || rightFlipped ? 'text-[#008450]' : 'text-slate-400'
+                    }`}
+                  >
+                    {rowIdx + 1}
+                  </div>
 
-                return (
+                  {/* I Speak (Base Language) Card */}
                   <button
-                    key={card.cardId}
                     type="button"
-                    disabled={isMatched || isMemoryLocked || isSameColumnBlocked}
-                    onClick={() => handleFlipMemoryCard(card)}
-                    className={`w-full min-h-[56px] px-3.5 py-2.5 rounded-xl border transition flex items-center gap-2 ${
-                      isFaceUp ? 'justify-between text-left' : 'justify-center text-center'
+                    disabled={rightMatched || isMemoryLocked || rightBlocked}
+                    onClick={() => handleFlipMemoryCard(rightCard)}
+                    className={`w-full min-h-[44px] sm:min-h-[54px] px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl border transition flex items-center gap-1.5 sm:gap-2 ${
+                      rightFaceUp ? 'justify-between text-left' : 'justify-center text-center'
                     } ${
-                      isMatched
+                      rightMatched
                         ? 'bg-emerald-50/60 border-emerald-200 text-emerald-700/70 opacity-55 cursor-default'
-                        : isWrong
+                        : rightWrong
                           ? 'bg-rose-50 border-rose-400 text-rose-800 ring-2 ring-rose-300'
-                          : isFlipped
+                          : rightFlipped
                             ? 'bg-amber-50 border-amber-400 text-slate-900 ring-2 ring-amber-300/60 shadow-xs'
-                            : isSameColumnBlocked
+                            : rightBlocked
                               ? 'bg-slate-800/60 border-slate-700/50 text-slate-300/50 opacity-55 cursor-not-allowed'
                               : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200 shadow-xs cursor-pointer active:scale-[0.98]'
                     }`}
                   >
-                    {isFaceUp ? (
+                    {rightFaceUp ? (
                       <>
                         <span
-                          dir={card.isRtl ? 'rtl' : 'ltr'}
-                          className="text-xs sm:text-sm font-semibold leading-snug break-words"
+                          dir={rightCard.isRtl ? 'rtl' : 'ltr'}
+                          className="text-xs sm:text-sm font-semibold leading-tight break-words"
                         >
-                          {card.text}
+                          {rightCard.text}
                         </span>
-                        {isMatched && <CheckCircle2 className="w-4 h-4 text-[#008450] shrink-0" />}
+                        {rightMatched && <CheckCircle2 className="w-4 h-4 text-[#008450] shrink-0" />}
                       </>
                     ) : (
-                      <span className="text-base font-extrabold select-none">?</span>
+                      <span className="text-sm sm:text-base font-extrabold select-none">?</span>
                     )}
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
