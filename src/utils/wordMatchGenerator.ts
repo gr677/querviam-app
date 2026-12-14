@@ -3,7 +3,7 @@ import { getQuickTranslation } from './quickDictionary';
 import { getCachedStoryDictionary } from './storage';
 import { segmentWords, splitWordPunctuation } from './textUtils';
 
-export type WordMatchCategory = 'highlight' | 'verb' | 'content' | 'function' | 'article' | 'sentence';
+export type WordMatchCategory = 'highlight' | 'verb' | 'content' | 'basic' | 'function' | 'article' | 'sentence';
 
 export interface WordMatchPair {
   id: string;
@@ -44,28 +44,53 @@ const FUNCTION_WORDS_BY_LANG: Record<string, Set<string>> = {
   italian: new Set([
     'di', 'a', 'da', 'in', 'con', 'su', 'per', 'tra', 'fra', 'e', 'ed', 'ma', 'o', 'oppure',
     'se', 'che', 'non', 'più', 'meno', 'così', 'qui', 'qua', 'lì', 'là', 'poi',
+    'molto', 'molti', 'molta', 'molte', 'sempre', 'mai', 'adesso', 'ora', 'già', 'ancora',
+    'bene', 'male', 'poco', 'tutto', 'tutti', 'tutte', 'anche', 'quando', 'mentre', 'come',
+    'perché', 'dove', 'tanto', 'ogni', 'altro', 'altra', 'altri', 'altre', 'solo', 'dopo', 'prima',
+    'spesso', 'subito', 'quasi', 'allora', 'quindi', 'però', 'cioè',
     'io', 'tu', 'lui', 'lei', 'noi', 'voi', 'mi', 'ti', 'ci', 'vi', 'si', 'ne',
     'questo', 'questa', 'questi', 'queste', 'quel', 'quello', 'quella', 'quelli', 'quelle',
     'mio', 'mia', 'miei', 'mie', 'tuo', 'tua', 'suo', 'sua', 'nostro', 'nostra', 'vostro', 'loro',
     'è', 'sono', 'sei', 'siamo', 'siete', 'era', 'erano', 'ha', 'ho', 'hai', 'abbiamo', 'avete', 'hanno',
+    'uno', 'due', 'tre', 'quattro', 'cinque',
   ]),
   spanish: new Set([
     'de', 'en', 'a', 'por', 'para', 'con', 'sin', 'sobre', 'y', 'o', 'pero', 'si', 'que', 'no',
+    'muy', 'mucho', 'siempre', 'nunca', 'ahora', 'ya', 'también', 'cuando', 'mientras', 'como', 'porque',
+    'donde', 'todo', 'todos', 'bien', 'mal', 'poco', 'más', 'menos', 'así', 'después', 'antes',
     'yo', 'tú', 'él', 'ella', 'nosotros', 'ellos', 'es', 'son', 'era', 'fue', 'ha', 'han', 'hay',
   ]),
   french: new Set([
     'de', 'en', 'à', 'pour', 'avec', 'sans', 'sur', 'dans', 'et', 'ou', 'mais', 'si', 'que', 'ne',
+    'très', 'beaucoup', 'toujours', 'jamais', 'maintenant', 'déjà', 'aussi', 'quand', 'comme', 'pourquoi',
+    'où', 'tout', 'tous', 'bien', 'mal', 'peu', 'plus', 'moins', 'ainsi', 'après', 'avant',
     'je', 'tu', 'il', 'elle', 'nous', 'vous', 'est', 'sont', 'a', 'ont',
   ]),
   german: new Set([
-    'in', 'von', 'zu', 'mit', 'auf', 'für', 'und', 'oder', 'aber', 'wenn', 'dass', 'nicht',
+    'in', 'von', 'zu', 'mit', 'auf', 'für', 'und', 'oder', 'aber', 'wenn', 'weil', 'dass', 'nicht',
+    'sehr', 'viel', 'immer', 'nie', 'jetzt', 'schon', 'auch', 'wann', 'wie', 'warum', 'wo', 'alle',
+    'gut', 'schlecht', 'wenig', 'mehr', 'so', 'nach', 'vor',
     'ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr', 'ist', 'sind', 'hat', 'haben',
   ]),
   english: new Set([
     'of', 'to', 'in', 'on', 'at', 'for', 'with', 'by', 'from', 'and', 'or', 'but', 'if', 'that', 'this',
+    'very', 'always', 'never', 'now', 'already', 'also', 'when', 'while', 'how', 'why', 'where', 'all',
     'is', 'are', 'was', 'were', 'has', 'have',
   ]),
 };
+
+// High-frequency beginner words (A0/A1 basics) that shouldn't dominate Intermediate+ / Advanced rounds
+const BASIC_COMMON_WORDS = new Set([
+  'cosa', 'giorno', 'notte', 'mattina', 'sera', 'casa', 'tempo', 'anno', 'uomo', 'donna',
+  'bambino', 'bambina', 'amico', 'amica', 'città', 'paese', 'strada', 'mondo', 'vita',
+  'mano', 'occhio', 'cuore', 'acqua', 'pane', 'caffè', 'sole', 'mare', 'cielo',
+  'bello', 'bella', 'buono', 'buona', 'grande', 'piccolo', 'nuovo', 'vecchio', 'primo', 'ultimo',
+  'essere', 'avere', 'stare', 'fare', 'andare', 'venire', 'vedere', 'dire', 'sapere', 'volere', 'potere', 'dovere',
+  'va', 'vanno', 'vado', 'fa', 'fanno', 'fai', 'faccio', 'può', 'possono', 'posso', 'possiamo',
+  'deve', 'devono', 'vuole', 'vogliono', 'voglio', 'dice', 'dicono', 'sa', 'so', 'sai', 'stato', 'stata', 'aveva',
+  'día', 'noche', 'vida', 'hombre', 'mujer', 'amigo', 'jour', 'nuit', 'maison', 'temps', 'monde', 'vie',
+  'tag', 'nacht', 'haus', 'zeit', 'welt', 'leben',
+]);
 
 const ARTICLE_TRANSLATIONS = new Set([
   'the',
@@ -150,28 +175,38 @@ function classifyWordCategory(
   if (source === 'highlight') return 'highlight';
   if (source === 'sentence') return 'sentence';
 
-  const pos = (partOfSpeech || '').toLowerCase();
+  const pos = (partOfSpeech || '').toLowerCase().trim();
   const langKey = effectiveTargetLang.toLowerCase().trim();
   const tLower = cleanTarget.toLowerCase();
   const trLower = cleanTrans.toLowerCase();
 
+  // Catch both full POS names and server short tags ('art', 'num', 'prep', 'conj', 'pron', 'adv')
   if (
-    /\b(article|determiner|det)\b/.test(pos) ||
+    /\b(art|article|determiner|det)\b/.test(pos) ||
     ARTICLES_BY_LANG[langKey]?.has(tLower) ||
     ARTICLE_TRANSLATIONS.has(trLower)
   ) {
     return 'article';
   }
 
-  if (source === 'verb' || /\bverb\b/.test(pos)) {
-    return 'verb';
-  }
-
   if (
-    /\b(preposition|prep|conjunction|conj|pronoun|pron|interjection|particle|auxiliary|aux)\b/.test(pos) ||
+    /\b(prep|preposition|conj|conjunction|pron|pronoun|interj|interjection|particle|aux|auxiliary|num|number)\b/.test(pos) ||
     FUNCTION_WORDS_BY_LANG[langKey]?.has(tLower)
   ) {
     return 'function';
+  }
+
+  // Short common adverbs ('molto', 'sempre', 'già', 'ora') -> function; rich -mente adverbs ('serenamente') stay content!
+  if (pos === 'adv' && cleanTarget.length <= 6 && !cleanTarget.endsWith('mente')) {
+    return 'function';
+  }
+
+  if (BASIC_COMMON_WORDS.has(tLower) || (source === 'quickDict' && cleanTarget.length <= 6)) {
+    return 'basic';
+  }
+
+  if (source === 'verb' || /\bverb\b/.test(pos)) {
+    return 'verb';
   }
 
   return 'content';
@@ -184,25 +219,44 @@ function getWordWeight(pair: WordMatchPair, tier: DifficultyTier): number {
 
   switch (category) {
     case 'highlight':
-      return 14;
-    case 'verb':
-      return isAdvancedPlus && len >= 6 ? 12 : 10.5;
+      return 50;
+    case 'verb': {
+      if (isAdvancedPlus) {
+        if (len >= 8) return 42;
+        if (len >= 6) return 30;
+        return 16;
+      }
+      return tier === 'intermediate' ? (len >= 6 ? 28 : 18) : 18;
+    }
     case 'content': {
-      let w = pair.source === 'dictionary' ? 10 : 8;
-      if (isAdvancedPlus && len >= 7) w += 2.5;
-      else if (len >= 5) w += 1;
-      else if (len <= 3) w = Math.max(4, w - 2);
-      return w;
+      if (isAdvancedPlus) {
+        if (len >= 9) return 46;
+        if (len >= 7) return 36;
+        if (len >= 5) return 20;
+        return 7;
+      }
+      if (tier === 'intermediate') {
+        if (len >= 7) return 30;
+        if (len >= 5) return 22;
+        return 10;
+      }
+      // Intro / Beginner: medium 4-7 letter words are very comfortable
+      return len >= 4 ? 20 : 12;
+    }
+    case 'basic': {
+      if (isAdvancedPlus) return 1.0;
+      if (tier === 'intermediate') return 3.2;
+      return 11;
     }
     case 'function':
-      if (tier === 'intro') return 2.2;
-      if (tier === 'beginner') return 1.5;
-      if (tier === 'intermediate') return 0.8;
-      return 0.35;
+      if (tier === 'intro') return 1.8;
+      if (tier === 'beginner') return 1.0;
+      if (tier === 'intermediate') return 0.4;
+      return 0.18;
     case 'article':
-      if (tier === 'intro') return 0.85;
-      if (tier === 'beginner') return 0.4;
-      return 0.06;
+      if (tier === 'intro') return 0.7;
+      if (tier === 'beginner') return 0.3;
+      return 0.04;
     case 'sentence':
     default:
       return 1;
@@ -210,8 +264,8 @@ function getWordWeight(pair: WordMatchPair, tier: DifficultyTier): number {
 }
 
 /**
- * Weighted deterministic shuffle (Efraimidis–Spirakis) so higher-weight vocabulary
- * (highlights, verbs, nouns, adjectives) naturally dominates over articles & function words.
+ * Weighted deterministic shuffle (Efraimidis–Spirakis) with sharp weight ratios
+ * so story-specific nouns, verbs, adjectives, and highlights dominate over short/common words.
  */
 function weightedSeededOrder(
   items: WordMatchPair[],
@@ -221,7 +275,7 @@ function weightedSeededOrder(
   const rng = createRng(seedInput);
   return items
     .map((item) => {
-      const weight = Math.max(0.05, getWordWeight(item, tier));
+      const weight = Math.max(0.04, getWordWeight(item, tier));
       const u = Math.max(1e-6, rng());
       const score = Math.pow(u, 1 / weight);
       return { item, score };
@@ -364,15 +418,26 @@ export function buildWordMatchDeck(
     };
   }
 
-  // Suppress articles cleanly whenever non-article vocabulary can fill the board
-  const nonArticlePool = pool.filter((p) => p.category !== 'article');
+  // Filter pools by difficulty tier so rich vocabulary isn't diluted by articles/common filler words
+  const isAdvancedPlus = tier === 'upperIntermediate' || tier === 'advanced' || tier === 'master';
   const isIntermediateOrHigher = tier !== 'intro' && tier !== 'beginner';
-  let eligiblePool = pool;
 
-  if (isIntermediateOrHigher && nonArticlePool.length >= Math.min(4, targetRoundSize)) {
+  const richPool = pool.filter(
+    (p) => p.category === 'highlight' || p.category === 'verb' || p.category === 'content'
+  );
+  const nonFunctionPool = pool.filter(
+    (p) => p.category !== 'article' && p.category !== 'function'
+  );
+  const nonArticlePool = pool.filter((p) => p.category !== 'article');
+
+  let eligiblePool = pool;
+  if (isAdvancedPlus && richPool.length >= targetRoundSize) {
+    eligiblePool = richPool;
+  } else if (isIntermediateOrHigher && nonFunctionPool.length >= Math.min(6, targetRoundSize)) {
+    eligiblePool = nonFunctionPool;
+  } else if (isIntermediateOrHigher && nonArticlePool.length >= Math.min(4, targetRoundSize)) {
     eligiblePool = nonArticlePool;
   } else if (!isIntermediateOrHigher && nonArticlePool.length >= targetRoundSize) {
-    // At Intro/Beginner, keep at most 1 article in the eligible pool so they never crowd out content words
     const firstArticle = pool.find((p) => p.category === 'article');
     eligiblePool = firstArticle ? [...nonArticlePool, firstArticle] : nonArticlePool;
   }

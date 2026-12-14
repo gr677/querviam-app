@@ -10,7 +10,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { CustomHighlight, StoryData } from '../types';
+import { CustomHighlight, StoryData, StoryDictionaryEntry } from '../types';
 import {
   buildWordMatchDeck,
   seededShuffle,
@@ -18,6 +18,8 @@ import {
 } from '../utils/wordMatchGenerator';
 import { getT, isRtlLanguage } from '../utils/translations';
 import { isCjkText, getWordPinyin } from '../utils/textUtils';
+import { isChinese, extractChineseStoryWords } from '../utils/chineseUtils';
+import { getCachedStoryDictionary, saveCachedStoryDictionary } from '../utils/storage';
 
 type MatchGameVariant = 'sprint' | 'memory';
 
@@ -134,6 +136,10 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
     }
   });
 
+  const [dictVersion, setDictVersion] = useState(0);
+  const [appliedDictVersion, setAppliedDictVersion] = useState(0);
+  const [isEnrichingDict, setIsEnrichingDict] = useState(false);
+
   const celebratedRef = useRef(false);
 
   useEffect(() => {
@@ -145,8 +151,109 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
     }
   }, [pbStorageKey]);
 
+  // Ensure rich story vocabulary is cached (1 shared batch call per story, reused across Story Dictionary & Crossword)
+  useEffect(() => {
+    if (!story || !storyKey) return;
+    const effectiveBase = baseLang || story._meta?.baseLang || 'English';
+    const effectiveTarget = targetLang || story._meta?.targetLang || 'Italian';
+
+    const embedded = story.dictionaries?.[effectiveBase];
+    const cached = getCachedStoryDictionary(storyKey, effectiveBase);
+    if ((embedded && embedded.length > 0) || (cached && cached.length > 0)) {
+      return;
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
+
+    const targetIsChinese = isChinese(effectiveTarget);
+    const seen = new Set<string>();
+    const uniqueWords: Array<{ w: string; s: number }> = [];
+
+    (story.sentences || []).forEach((sentence, sIdx) => {
+      const text = sentence.target || '';
+      if (!text.trim()) return;
+      const rawTokens = targetIsChinese ? extractChineseStoryWords(text) : text.split(/\s+/);
+      for (const raw of rawTokens) {
+        const cleaned = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').trim();
+        if (!cleaned || /^\d+$/.test(cleaned)) continue;
+        const lower = cleaned.toLowerCase();
+        if (seen.has(lower)) continue;
+        seen.add(lower);
+        uniqueWords.push({ w: cleaned, s: sIdx });
+      }
+    });
+
+    if (uniqueWords.length === 0) return;
+
+    // Prioritize longer/richer words first inside the 100-word cache window so long stories always include advanced vocabulary
+    const prioritizedWords = [...uniqueWords]
+      .sort((a, b) => b.w.length - a.w.length)
+      .slice(0, 100);
+
+    const controller = new AbortController();
+    setIsEnrichingDict(true);
+
+    fetch('/api/story-dictionary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        sentences: (story.sentences || []).map((s) => ({ target: s.target, en: s.en })),
+        words: prioritizedWords,
+        targetLang: effectiveTarget,
+        baseLang: effectiveBase,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted || !data?.entries || !Array.isArray(data.entries)) return;
+        const entries: StoryDictionaryEntry[] = data.entries.filter(
+          (e: any) => e && e.word && e.meaning
+        );
+        if (entries.length > 0) {
+          saveCachedStoryDictionary(storyKey, effectiveBase, entries);
+          setDictVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsEnrichingDict(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+      setIsEnrichingDict(false);
+    };
+  }, [story, storyKey, targetLang, baseLang]);
+
+  // Apply updated dictionary immediately only if the learner hasn't touched the current board yet
+  useEffect(() => {
+    const boardUntouched =
+      startedAt === null &&
+      matchedIds.size === 0 &&
+      flippedCardIds.length === 0 &&
+      selectedTargetId === null &&
+      selectedTransId === null;
+    if (boardUntouched && appliedDictVersion !== dictVersion) {
+      setAppliedDictVersion(dictVersion);
+    }
+  }, [
+    dictVersion,
+    appliedDictVersion,
+    startedAt,
+    matchedIds.size,
+    flippedCardIds.length,
+    selectedTargetId,
+    selectedTransId,
+  ]);
+
   // Memory Flip caps at 8 pairs (8 per column) so both columns fit cleanly without scrolling clutter
   const deck = useMemo(() => {
+    void appliedDictVersion;
     return buildWordMatchDeck(
       story,
       storyKey,
@@ -156,7 +263,7 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
       roundNonce,
       variant === 'memory' ? 8 : undefined
     );
-  }, [story, storyKey, targetLang, baseLang, customHighlights, roundNonce, variant]);
+  }, [story, storyKey, targetLang, baseLang, customHighlights, roundNonce, variant, appliedDictVersion]);
 
   const leftCards = useMemo(() => {
     return seededShuffle(deck.roundPairs, `left_${storyKey}_${roundNonce}_${boardResetSeq}`);
@@ -211,6 +318,7 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
     setFlippedCardIds([]);
     setIsMemoryLocked(false);
     setIsMemoryMismatch(false);
+    setAppliedDictVersion(dictVersion);
     setBoardResetSeq((s) => s + 1);
   };
 
@@ -432,6 +540,7 @@ export const WordMatchView: React.FC<WordMatchViewProps> = ({
             <p className="text-xs text-slate-500 font-medium mt-0.5 tabular-nums">
               {deck.difficultyLabel} · {totalPairs} {t.wordMatchPairsLabel || 'pairs'}
               {personalBestMs !== null ? ` · Best ${formatTenths(personalBestMs)}` : ''}
+              {isEnrichingDict ? ' · Loading story vocabulary…' : ''}
             </p>
           </div>
 
