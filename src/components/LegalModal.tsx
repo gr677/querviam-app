@@ -136,7 +136,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="border-b border-slate-100 pb-3">
                 <h4 className="text-lg font-bold text-slate-900">Privacy Policy</h4>
                 <p className="text-xs text-slate-500">
-                  Last Updated: October 2026 • Compliant with Google AdSense Publisher Policies, GDPR, and CCPA
+                  Last Updated: November 2026 • Compliant with Google AdSense Publisher Policies, GDPR, and CCPA (<a href="/privacy" className="text-emerald-700 underline font-semibold">Full Page</a>)
                 </p>
               </div>
 
@@ -253,7 +253,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
               <div className="border-b border-slate-100 pb-3">
                 <h4 className="text-lg font-bold text-slate-900">Terms of Service</h4>
                 <p className="text-xs text-slate-500">
-                  Effective Date: October 2026 • Please read carefully before using Querviam
+                  Effective Date: November 2026 • Please read carefully before using Querviam (<a href="/terms" className="text-emerald-700 underline font-semibold">Full Page</a>)
                 </p>
               </div>
 
@@ -330,7 +330,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                 </div>
 
                 <p>
-                  <strong>Created by:</strong> Gordon Robb (<a href="mailto:gordon.robb@gmail.com" className="text-emerald-700 font-semibold underline">gordon.robb@gmail.com</a>).
+                  <strong>Publisher:</strong> Gordon Robb (<a href="mailto:support@querviam.com" className="text-emerald-700 font-semibold underline">support@querviam.com</a>).
                   We believe high-quality education should be accessible to anyone with an internet connection, supported cleanly
                   by respectful, policy-compliant advertising.
                 </p>
@@ -360,10 +360,10 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                     <span>Email Support:</span>
                   </div>
                   <a
-                    href="mailto:gordon.robb@gmail.com"
+                    href="mailto:support@querviam.com"
                     className="text-emerald-700 font-mono text-sm underline font-bold"
                   >
-                    gordon.robb@gmail.com
+                    support@querviam.com
                   </a>
                   <p className="text-[11px] text-slate-500">
                     Typical response time: Within 24–48 hours.

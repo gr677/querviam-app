@@ -34,20 +34,36 @@ function loadAdSenseScript(clientId: string, onReady: () => void) {
   adSenseReadyCallbacks.push(onReady);
 
   const scriptId = 'google-adsense-script';
-  let script = document.getElementById(scriptId) as HTMLScriptElement | null;
-  if (!script) {
-    script = document.createElement('script');
-    script.id = scriptId;
-    script.async = true;
-    script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${clientId}`;
-    script.crossOrigin = 'anonymous';
-    script.addEventListener('load', () => {
+  let script =
+    (document.getElementById(scriptId) as HTMLScriptElement | null) ||
+    (document.querySelector('script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]') as HTMLScriptElement | null);
+
+  if (script) {
+    if ((window.adsbygoogle as any)?.loaded) {
       adSenseScriptLoaded = true;
       const cbs = adSenseReadyCallbacks.splice(0, adSenseReadyCallbacks.length);
       cbs.forEach((cb) => cb());
-    });
-    document.head.appendChild(script);
+    } else {
+      script.addEventListener('load', () => {
+        adSenseScriptLoaded = true;
+        const cbs = adSenseReadyCallbacks.splice(0, adSenseReadyCallbacks.length);
+        cbs.forEach((cb) => cb());
+      });
+    }
+    return;
   }
+
+  script = document.createElement('script');
+  script.id = scriptId;
+  script.async = true;
+  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${clientId}`;
+  script.crossOrigin = 'anonymous';
+  script.addEventListener('load', () => {
+    adSenseScriptLoaded = true;
+    const cbs = adSenseReadyCallbacks.splice(0, adSenseReadyCallbacks.length);
+    cbs.forEach((cb) => cb());
+  });
+  document.head.appendChild(script);
 }
 
 export const SponsorAd: React.FC<SponsorAdProps> = ({
@@ -161,10 +177,6 @@ export const SponsorAd: React.FC<SponsorAdProps> = ({
     return null;
   }
 
-  // Pick a sponsor based on placement or rotation
-  const adIndex = placement === 'in-content' ? 1 : 2;
-  const sponsor: SponsorAdItem = SAMPLE_SPONSORS[adIndex % SAMPLE_SPONSORS.length];
-
   // Real Google AdSense Block (only when an explicit display slot ID is configured on a live domain)
   if (shouldUseRealAdSense) {
     return (
@@ -201,6 +213,14 @@ export const SponsorAd: React.FC<SponsorAdProps> = ({
       </div>
     );
   }
+
+  if (SAMPLE_SPONSORS.length === 0) {
+    return null;
+  }
+
+  // Pick a sponsor based on placement or rotation
+  const adIndex = placement === 'in-content' ? 1 : 2;
+  const sponsor: SponsorAdItem = SAMPLE_SPONSORS[adIndex % SAMPLE_SPONSORS.length];
 
   // Retrieve translation for target language if available
   const langTranslation = sponsor.translations[targetLang] || {

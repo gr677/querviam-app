@@ -3690,8 +3690,8 @@ Rules:
   app.get('/sitemap.xml', (_req, res) => {
     const baseUrl = 'https://querviam.com';
     const staticUrls = [
-      { loc: `${baseUrl}/`, lastmod: '2026-11-18', changefreq: 'daily', priority: '1.0' },
-      { loc: `${baseUrl}/stories`, lastmod: '2026-11-18', changefreq: 'weekly', priority: '0.9' },
+      { loc: `${baseUrl}/`, lastmod: '2026-12-15', changefreq: 'daily', priority: '1.0' },
+      { loc: `${baseUrl}/stories`, lastmod: '2026-12-15', changefreq: 'weekly', priority: '0.9' },
       ...LANGUAGE_HUBS.map((hub) => ({
         loc: `${baseUrl}/learn/${hub.slug}`,
         lastmod: hub.updatedDate,
@@ -3704,10 +3704,10 @@ Rules:
         changefreq: 'monthly',
         priority: '0.8',
       })),
-      { loc: `${baseUrl}/about`, lastmod: '2026-11-12', changefreq: 'monthly', priority: '0.7' },
-      { loc: `${baseUrl}/privacy`, lastmod: '2026-11-12', changefreq: 'monthly', priority: '0.6' },
-      { loc: `${baseUrl}/terms`, lastmod: '2026-11-12', changefreq: 'monthly', priority: '0.6' },
-      { loc: `${baseUrl}/contact`, lastmod: '2026-11-12', changefreq: 'monthly', priority: '0.7' },
+      { loc: `${baseUrl}/about`, lastmod: '2026-12-15', changefreq: 'monthly', priority: '0.7' },
+      { loc: `${baseUrl}/privacy`, lastmod: '2026-12-15', changefreq: 'monthly', priority: '0.6' },
+      { loc: `${baseUrl}/terms`, lastmod: '2026-12-15', changefreq: 'monthly', priority: '0.6' },
+      { loc: `${baseUrl}/contact`, lastmod: '2026-12-15', changefreq: 'monthly', priority: '0.7' },
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${staticUrls
       .map(

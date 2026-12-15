@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { StoryData, GrammarBite, QuizQuestion } from '../types';
 import { isChinese, segmentChinese } from '../utils/chineseUtils';
-import { SponsorAd } from './SponsorAd';
 import { getT, isRtlLanguage } from '../utils/translations';
 
 interface StudySheetModalProps {
@@ -767,16 +766,6 @@ export const StudySheetModal: React.FC<StudySheetModalProps> = ({
                 </div>
               </section>
             )}
-
-            {/* AdSense In-Content Placement (Screen only, hidden on paper/PDF print) */}
-            <div className="mt-8 print:hidden">
-              <SponsorAd
-                placement="in-content"
-                targetLang={targetLang}
-                baseLang={baseLang}
-                hasSubstantialContent={true}
-              />
-            </div>
           </div>
         </div>
 

@@ -82,6 +82,7 @@ import { ComicGuideTour } from './components/ComicGuideTour';
 import { LegalModal, LegalTab } from './components/LegalModal';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { AppFooter } from './components/AppFooter';
+import { EditorialStudyCompanion } from './components/EditorialStudyCompanion';
 import { logAnalyticsEvent } from './utils/analytics';
 import { resolveSharedStoryFromUrl, isShareLinkInUrl } from './utils/shareUtils';
 import { classifyWordGrammar, getGrammarBadgeLabel, getGrammarStyle } from './utils/grammarHighlighter';
@@ -814,6 +815,11 @@ export default function App() {
   const [selectedVerb, setSelectedVerb] = useState<VerbItem | null>(null);
   const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState(() => {
     if (typeof window !== 'undefined') {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const isAutomatedCrawler =
+        (typeof navigator !== 'undefined' && Boolean(navigator.webdriver)) ||
+        /bot|crawl|spider|slurp|mediapartners|adsbot|lighthouse|headless|google-inspectiontool/i.test(ua);
+      if (isAutomatedCrawler) return false;
       return window.innerWidth < 1024;
     }
     return false;
@@ -5042,6 +5048,15 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {/* Editorial Study Companion: Inline Grammar Notes, Curated Language Tracks, CEFR Guide & Learner FAQ */}
+          <EditorialStudyCompanion
+            story={currentStory}
+            targetLang={currentStory?._meta?.targetLang || targetLang}
+            onSpeak={(txt) => speakText(txt)}
+            onOpenGrammar={() => setIsGrammarOpen(true)}
+            onOpenDictionary={() => setIsDictionaryOpen(true)}
+          />
 
           {/* Site Footer with AdSense Policy Links & Responsive Banner */}
           <AppFooter

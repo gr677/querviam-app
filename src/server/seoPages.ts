@@ -43,6 +43,8 @@ function layout(
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="google-adsense-account" content="ca-pub-8750963077643989" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8750963077643989"
+     crossorigin="anonymous"></script>
   <title>${safeTitle} | Querviam</title>
   <meta name="description" content="${safeDesc}" />
   <link rel="canonical" href="${safeCanonical}" />
@@ -404,9 +406,10 @@ export function renderStoriesCatalogHtml(_exportsDir: string): string {
         <h3 style="margin: 0 0 6px; font-size: 17px;">
           <a href="/learn/${escapeHtml(hub.slug)}" style="text-decoration: none; color: #0f172a;">${escapeHtml(hub.language)} Hub →</a>
         </h3>
-        <p style="margin: 0; font-size: 13px; color: #475569; line-height: 1.5;">
+        <p style="margin: 0 0 8px; font-size: 13px; color: #475569; line-height: 1.5;">
           ${escapeHtml(hub.metaDescription)}
         </p>
+        <a href="#track-${escapeHtml(hub.slug)}" style="font-size: 12px; font-weight: 700; text-decoration: none;">Jump to ${escapeHtml(hub.language)} lessons ↓</a>
       </div>
     `;
   }).join('');
@@ -414,8 +417,8 @@ export function renderStoriesCatalogHtml(_exportsDir: string): string {
   const groupedSections = LANGUAGE_HUBS.map((hub) => {
     const articles = getArticlesByHub(hub.slug);
     return `
-      <h2>
-        <a href="/learn/${escapeHtml(hub.slug)}" style="text-decoration: none; color: #0f172a;">${escapeHtml(hub.language)} Reading &amp; Grammar Lessons</a>
+      <h2 id="track-${escapeHtml(hub.slug)}">
+        <a href="/learn/${escapeHtml(hub.slug)}" style="text-decoration: none; color: #0f172a;">${escapeHtml(hub.language)} Reading &amp; Grammar Lessons (${articles.length})</a>
       </h2>
       ${articles.map(renderArticleCard).join('')}
     `;
@@ -712,7 +715,7 @@ export function renderStoryArticleHtml(slug: string, exportsDir: string): string
         ${editorial.comprehensionCheck
           .map(
             (q) => `
-            <details class="qa-item">
+            <details class="qa-item" open>
               <summary>${escapeHtml(q.question)}</summary>
               <p>${escapeHtml(q.answer)}</p>
             </details>`
