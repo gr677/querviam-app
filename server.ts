@@ -3065,7 +3065,7 @@ CRITICAL REQUIREMENTS:
     }
   });
 
-  // Compact Batch Story Dictionary Endpoint (Lazy, Cached, Minimal Tokens)
+  // Compact Full-Story Dictionary Endpoint (Single Client Request, Parallel Chunked Server-Side, Cached)
   app.post('/api/story-dictionary', aiRateLimiter(25, 60000), async (req, res) => {
     try {
       const {
@@ -3076,73 +3076,46 @@ CRITICAL REQUIREMENTS:
       } = req.body || {};
 
       if (!Array.isArray(words) || words.length === 0) {
-        return res.json({ entries: [] });
+        return res.json({ entries: [], cached: true, partial: false });
       }
 
-      // Cap batch size per call to keep output tokens tight & fast
-      const batchWords = words
-        .slice(0, 110)
+      // Accept full story vocabulary in a single request (safety ceiling: 1200 unique words)
+      const allWords = words
+        .slice(0, 1200)
         .map((item: any) => ({
           w: String(item?.w ?? item?.word ?? '').trim(),
           s: Number.isFinite(Number(item?.s ?? item?.sentenceIndex)) ? Number(item?.s ?? item?.sentenceIndex) : 0,
         }))
         .filter((item) => item.w.length > 0);
 
-      if (batchWords.length === 0) {
-        return res.json({ entries: [] });
-      }
-
-      const referencedIndices = Array.from(new Set(batchWords.map((b) => b.s)));
-      const contextLines = referencedIndices
-        .filter((idx) => sentences[idx] && typeof sentences[idx]?.target === 'string')
-        .map((idx) => {
-          const sObj = sentences[idx];
-          const enHint = sObj.en ? ` (${String(sObj.en).slice(0, 140)})` : '';
-          return `[${idx}] ${String(sObj.target).slice(0, 220)}${enHint}`;
-        });
-
-      const cacheHash = crypto
-        .createHash('sha1')
-        .update(JSON.stringify({ targetLang, baseLang, batchWords, contextLines }))
-        .digest('hex');
-
-      if (storyDictionaryCache.has(cacheHash)) {
-        return res.json({ entries: storyDictionaryCache.get(cacheHash), cached: true });
+      if (allWords.length === 0) {
+        return res.json({ entries: [], cached: true, partial: false });
       }
 
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
         return res.json({
-          entries: batchWords.map((b) => ({
+          entries: allWords.map((b) => ({
             word: b.w,
             baseForm: '',
             meaning: b.w,
             partOfSpeech: 'other',
             sentenceIndex: b.s,
           })),
+          cached: false,
+          partial: false,
         });
       }
 
+      const CHUNK_SIZE = 100;
+      const chunks: Array<Array<{ w: string; s: number }>> = [];
+      for (let i = 0; i < allWords.length; i += CHUNK_SIZE) {
+        chunks.push(allWords.slice(i, i + CHUNK_SIZE));
+      }
+
       const ai = createGeminiClient(apiKey);
-
       const isSameLang = targetLang.trim().toLowerCase() === baseLang.trim().toLowerCase();
-      const wordListCompact = batchWords.map((b) => `${b.w}@${b.s}`).join(', ');
-
-      const prompt = `Translate each ${targetLang} word into ${baseLang} ONLY according to how it is used in its referenced sentence below.
-${isSameLang ? `Note: Both languages are ${targetLang}; give a crisp 2-5 word synonym/definition in ${baseLang}.` : ''}
-Context sentences:
-${contextLines.join('\n')}
-
-Words (format word@sentenceIndex):
-${wordListCompact}
-
-Rules:
-- Return one entry per requested word in the same order.
-- "w": exact requested word.
-- "b": dictionary base/lemma form (infinitive for verbs, singular for nouns) ONLY if different from "w", otherwise "".
-- "m": concise contextual translation in ${baseLang} as used in sentence [s] (1 to 5 words, never leave blank or repeat foreign word unless proper noun).
-- "p": one short tag from: noun, verb, adj, adv, prep, conj, pron, art, num, other.
-- "s": integer sentenceIndex from @s.`;
+      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
 
       const schema = {
         type: Type.OBJECT,
@@ -3165,64 +3138,129 @@ Rules:
         required: ['entries'],
       };
 
-      const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
-      let normalized: Array<{
+      type DictEntry = {
         word: string;
         baseForm?: string;
         meaning: string;
         partOfSpeech: string;
         sentenceIndex: number;
-      }> = [];
+      };
 
-      for (const modelName of candidateModels) {
-        try {
-          const dictConfig: any = {
-            responseMimeType: 'application/json',
-            responseSchema: schema,
-          };
-          if (modelName === 'gemini-4-hydrogen') {
-            dictConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
-          }
-          const result = await ai.models.generateContent({
-            model: modelName,
-            contents: prompt,
-            config: dictConfig,
+      const fetchChunk = async (
+        batchWords: Array<{ w: string; s: number }>
+      ): Promise<{ entries: DictEntry[]; cached: boolean; failed: boolean }> => {
+        const referencedIndices = Array.from(new Set(batchWords.map((b) => b.s)));
+        const contextLines = referencedIndices
+          .filter((idx) => sentences[idx] && typeof sentences[idx]?.target === 'string')
+          .map((idx) => {
+            const sObj = sentences[idx];
+            const enHint = sObj.en ? ` (${String(sObj.en).slice(0, 140)})` : '';
+            return `[${idx}] ${String(sObj.target).slice(0, 220)}${enHint}`;
           });
-          if (!result?.text) continue;
 
-          let clean = result.text.trim();
-          if (clean.startsWith('```json')) clean = clean.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
-          if (clean.startsWith('```')) clean = clean.replace(/^```\s*/, '').replace(/```\s*$/, '').trim();
-          const parsed = JSON.parse(clean);
-          const candidateEntries = Array.isArray(parsed?.entries)
-            ? parsed.entries.map((e: any) => ({
-                word: String(e?.w || '').trim(),
-                baseForm: e?.b && String(e.b).trim().toLowerCase() !== String(e?.w || '').trim().toLowerCase()
-                  ? String(e.b).trim()
-                  : undefined,
-                meaning: String(e?.m || '').trim(),
-                partOfSpeech: String(e?.p || 'other').toLowerCase().trim(),
-                sentenceIndex: Number.isFinite(Number(e?.s)) ? Number(e.s) : 0,
-              })).filter((e: any) => e.word && e.meaning)
-            : [];
+        const cacheHash = crypto
+          .createHash('sha1')
+          .update(JSON.stringify({ targetLang, baseLang, batchWords, contextLines }))
+          .digest('hex');
 
-          if (candidateEntries.length > 0) {
-            normalized = candidateEntries;
-            break;
+        if (storyDictionaryCache.has(cacheHash)) {
+          return { entries: storyDictionaryCache.get(cacheHash), cached: true, failed: false };
+        }
+
+        const wordListCompact = batchWords.map((b) => `${b.w}@${b.s}`).join(', ');
+        const prompt = `Translate each ${targetLang} word into ${baseLang} ONLY according to how it is used in its referenced sentence below.
+${isSameLang ? `Note: Both languages are ${targetLang}; give a crisp 2-5 word synonym/definition in ${baseLang}.` : ''}
+Context sentences:
+${contextLines.join('\n')}
+
+Words (format word@sentenceIndex):
+${wordListCompact}
+
+Rules:
+- Return one entry per requested word in the same order.
+- "w": exact requested word.
+- "b": dictionary base/lemma form (infinitive for verbs, singular for nouns) ONLY if different from "w", otherwise "".
+- "m": concise contextual translation in ${baseLang} as used in sentence [s] (1 to 5 words, never leave blank or repeat foreign word unless proper noun).
+- "p": one short tag from: noun, verb, adj, adv, prep, conj, pron, art, num, other.
+- "s": integer sentenceIndex from @s.`;
+
+        for (const modelName of candidateModels) {
+          try {
+            const dictConfig: any = {
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            };
+            if (modelName === 'gemini-4-hydrogen') {
+              dictConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+            }
+            const result = await ai.models.generateContent({
+              model: modelName,
+              contents: prompt,
+              config: dictConfig,
+            });
+            if (!result?.text) continue;
+
+            let clean = result.text.trim();
+            if (clean.startsWith('```json')) clean = clean.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
+            if (clean.startsWith('```')) clean = clean.replace(/^```\s*/, '').replace(/```\s*$/, '').trim();
+            const parsed = JSON.parse(clean);
+            const candidateEntries: DictEntry[] = Array.isArray(parsed?.entries)
+              ? parsed.entries.map((e: any) => ({
+                  word: String(e?.w || '').trim(),
+                  baseForm: e?.b && String(e.b).trim().toLowerCase() !== String(e?.w || '').trim().toLowerCase()
+                    ? String(e.b).trim()
+                    : undefined,
+                  meaning: String(e?.m || '').trim(),
+                  partOfSpeech: String(e?.p || 'other').toLowerCase().trim(),
+                  sentenceIndex: Number.isFinite(Number(e?.s)) ? Number(e.s) : 0,
+                })).filter((e: DictEntry) => Boolean(e.word && e.meaning))
+              : [];
+
+            if (candidateEntries.length > 0) {
+              if (storyDictionaryCache.size >= MAX_CACHE_ENTRIES) {
+                const oldest = storyDictionaryCache.keys().next().value;
+                if (oldest) storyDictionaryCache.delete(oldest);
+              }
+              storyDictionaryCache.set(cacheHash, candidateEntries);
+              return { entries: candidateEntries, cached: false, failed: false };
+            }
+            console.warn(`[story-dictionary] Model ${modelName} returned 0 usable entries for ${batchWords.length} words.`);
+          } catch (err) {
+            console.warn(`[story-dictionary] Model ${modelName} failed:`, (err as any)?.message || err);
           }
-          console.warn(`[story-dictionary] Model ${modelName} returned 0 usable entries for ${batchWords.length} words.`);
-        } catch (err) {
-          console.warn(`[story-dictionary] Model ${modelName} failed:`, (err as any)?.message || err);
+        }
+
+        return { entries: [], cached: false, failed: true };
+      };
+
+      // Execute chunks in parallel with bounded concurrency (up to 4 at once)
+      const MAX_CONCURRENCY = 4;
+      const chunkResults: Array<{ entries: DictEntry[]; cached: boolean; failed: boolean }> = new Array(chunks.length);
+      for (let i = 0; i < chunks.length; i += MAX_CONCURRENCY) {
+        const group = chunks.slice(i, i + MAX_CONCURRENCY);
+        const results = await Promise.all(group.map((chunk) => fetchChunk(chunk)));
+        results.forEach((r, idx) => {
+          chunkResults[i + idx] = r;
+        });
+      }
+
+      const mergedEntries: DictEntry[] = [];
+      let allCached = true;
+      let failedChunks = 0;
+      for (const r of chunkResults) {
+        if (!r.cached) allCached = false;
+        if (r.failed) failedChunks += 1;
+        if (r.entries.length > 0) {
+          mergedEntries.push(...r.entries);
         }
       }
 
-      if (normalized.length > 0) {
-        if (storyDictionaryCache.size >= MAX_CACHE_ENTRIES) {
-          const oldest = storyDictionaryCache.keys().next().value;
-          if (oldest) storyDictionaryCache.delete(oldest);
-        }
-        storyDictionaryCache.set(cacheHash, normalized);
-        return res.json({ entries: normalized });
+      if (mergedEntries.length > 0) {
+        return res.json({
+          entries: mergedEntries,
+          cached: allCached,
+          partial: failedChunks > 0,
+        });
       }
 
       return res.status(502).json({ error: 'Unable to build dictionary entries right now.' });

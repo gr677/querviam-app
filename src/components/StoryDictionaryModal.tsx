@@ -13,7 +13,12 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { CustomHighlight, StoryData, StoryDictionaryEntry } from '../types';
-import { getCachedStoryDictionary, saveCachedStoryDictionary } from '../utils/storage';
+import {
+  getCachedStoryDictionary,
+  saveCachedStoryDictionary,
+  isStoryDictionaryComplete,
+  markStoryDictionaryComplete,
+} from '../utils/storage';
 import { getT, isRtlLanguage } from '../utils/translations';
 import { isChinese, extractChineseStoryWords } from '../utils/chineseUtils';
 import { COMMON_VOCAB_TRANSLATIONS } from '../utils/quickDictionary';
@@ -35,8 +40,6 @@ interface ExtractedWord {
   lower: string;
   sentenceIndex: number;
 }
-
-const BATCH_LIMIT = 100;
 
 function extractUniqueStoryWords(story: StoryData, targetLang: string): ExtractedWord[] {
   const seen = new Set<string>();
@@ -285,19 +288,73 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
     return ordered;
   };
 
+  const hasMatchedEntry = (
+    word: string,
+    lookup: Set<string>,
+    lookupNoDiacritics: Set<string>
+  ): boolean => {
+    const norm = normalizeLookupKey(word);
+    if (!norm) return true;
+    if (lookup.has(norm)) return true;
+    if (norm.includes("'")) {
+      const afterApostrophe = norm.split("'").pop()?.trim();
+      if (afterApostrophe && lookup.has(afterApostrophe)) return true;
+    }
+    return lookupNoDiacritics.has(stripDiacritics(norm));
+  };
+
+  const [wasPartialFetch, setWasPartialFetch] = useState(false);
+
   useEffect(() => {
     if (!isOpen || !story) return;
     setErrorMsg(null);
+    setWasPartialFetch(false);
 
-    // 1. Check persisted cache first (0 extra tokens!)
+    // 1. Check persisted cache first (0 extra tokens if already complete!)
     const cached =
       getCachedStoryDictionary(storyKey, baseLang) ||
       (story.dictionaries && story.dictionaries[baseLang]) ||
       null;
+    const isComplete = isStoryDictionaryComplete(storyKey, baseLang);
 
+    const existingMap = new Map<string, StoryDictionaryEntry>(zeroTokenMap);
+    const lookupKeys = new Set<string>();
+    const lookupPlainKeys = new Set<string>();
+    const registerKey = (raw: string) => {
+      const k = normalizeLookupKey(raw);
+      if (!k) return;
+      lookupKeys.add(k);
+      const plain = stripDiacritics(k);
+      if (plain) lookupPlainKeys.add(plain);
+    };
+
+    zeroTokenMap.forEach((_entry, k) => registerKey(k));
     if (cached && cached.length > 0) {
-      const merged = mergeInStoryOrder(zeroTokenMap, cached);
-      setEntries(merged.length > 0 ? merged : cached);
+      cached.forEach((entry) => {
+        if (entry.word && entry.meaning) {
+          existingMap.set(normalizeLookupKey(entry.word), entry);
+          registerKey(entry.word);
+        }
+      });
+    }
+
+    const immediate = mergeInStoryOrder(existingMap, cached || []);
+    if (immediate.length > 0) {
+      setEntries(immediate);
+    }
+
+    // 2. Find which unique story words are still missing after 0-token + cached pre-fill
+    const missing = extractedWords.filter(
+      (w) => !hasMatchedEntry(w.word, lookupKeys, lookupPlainKeys)
+    );
+
+    // Skip network if no words are missing, or if a complete fetch already ran for this story
+    // (avoids re-fetching 1-2 untranslatable proper nouns/symbols on every reopen)
+    if (missing.length === 0 || (cached && cached.length > 0 && isComplete && retryNonce === 0)) {
+      if (immediate.length > 0 && missing.length === 0) {
+        saveCachedStoryDictionary(storyKey, baseLang, immediate);
+        markStoryDictionaryComplete(storyKey, baseLang);
+      }
       setIsFromCache(true);
       setIsLoading(false);
       return;
@@ -305,33 +362,10 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
 
     setIsFromCache(false);
 
-    // 2. Find which unique story words are still missing after 0-token pre-fill
-    const missing = extractedWords.filter((w) => {
-      const norm = normalizeLookupKey(w.word);
-      return !zeroTokenMap.has(w.lower) && !zeroTokenMap.has(norm);
-    });
-
-    // Show whatever 0-token entries we already have immediately
-    const immediate = mergeInStoryOrder(zeroTokenMap, []);
-    if (immediate.length > 0) {
-      setEntries(immediate);
-    }
-
-    if (missing.length === 0) {
-      setEntries(immediate);
-      if (immediate.length > 0) {
-        saveCachedStoryDictionary(storyKey, baseLang, immediate);
-      }
-      setIsFromCache(true);
-      setIsLoading(false);
-      return;
-    }
-
-    // 3. Lazy-fetch first batch (up to 100 missing words) in a single compact call
-    const firstBatch = missing.slice(0, BATCH_LIMIT);
+    // 3. Fetch ALL missing words on the first request (server parallel-chunks safely)
     let cancelled = false;
 
-    const fetchInitialBatch = async () => {
+    const fetchAllMissing = async () => {
       setIsLoading(true);
       try {
         const res = await fetch('/api/story-dictionary', {
@@ -339,7 +373,7 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sentences: story.sentences.map((s) => ({ target: s.target, en: s.en })),
-            words: firstBatch.map((w) => ({ w: w.word, s: w.sentenceIndex })),
+            words: missing.map((w) => ({ w: w.word, s: w.sentenceIndex })),
             targetLang: story._meta?.targetLang || targetLang,
             baseLang,
           }),
@@ -353,17 +387,24 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
         if (cancelled) return;
 
         const fetched: StoryDictionaryEntry[] = Array.isArray(data.entries) ? data.entries : [];
-        const merged = mergeInStoryOrder(zeroTokenMap, fetched);
+        const isPartial = Boolean(data.partial);
+        setWasPartialFetch(isPartial);
+
+        const merged = mergeInStoryOrder(existingMap, fetched);
         setEntries(merged);
         if (merged.length > 0) {
           saveCachedStoryDictionary(storyKey, baseLang, merged);
-        } else if (firstBatch.length > 0) {
+          if (!isPartial) {
+            markStoryDictionaryComplete(storyKey, baseLang);
+          }
+        } else if (missing.length > 0) {
           setErrorMsg('Could not load story dictionary.');
         }
       } catch (err: any) {
         if (!cancelled) {
           setErrorMsg(err?.message || 'Failed to build dictionary.');
-          setEntries(mergeInStoryOrder(zeroTokenMap, []));
+          setWasPartialFetch(true);
+          setEntries(immediate);
         }
       } finally {
         if (!cancelled) {
@@ -372,15 +413,23 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
       }
     };
 
-    fetchInitialBatch();
+    fetchAllMissing();
     return () => {
       cancelled = true;
     };
   }, [isOpen, story, storyKey, baseLang, targetLang, extractedWords.length, retryNonce]);
 
   const remainingUntranslated = useMemo(() => {
-    const resolvedSet = new Set(entries.map((e) => normalizeLookupKey(e.word)));
-    return extractedWords.filter((w) => !resolvedSet.has(normalizeLookupKey(w.word)));
+    const resolvedSet = new Set<string>();
+    const resolvedPlain = new Set<string>();
+    entries.forEach((e) => {
+      const k = normalizeLookupKey(e.word);
+      if (!k) return;
+      resolvedSet.add(k);
+      const plain = stripDiacritics(k);
+      if (plain) resolvedPlain.add(plain);
+    });
+    return extractedWords.filter((w) => !hasMatchedEntry(w.word, resolvedSet, resolvedPlain));
   }, [extractedWords, entries]);
 
   const handleLoadRemaining = async () => {
@@ -388,13 +437,12 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
     setIsLoadingMore(true);
     setErrorMsg(null);
     try {
-      const nextBatch = remainingUntranslated.slice(0, BATCH_LIMIT);
       const res = await fetch('/api/story-dictionary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sentences: story.sentences.map((s) => ({ target: s.target, en: s.en })),
-          words: nextBatch.map((w) => ({ w: w.word, s: w.sentenceIndex })),
+          words: remainingUntranslated.map((w) => ({ w: w.word, s: w.sentenceIndex })),
           targetLang: story._meta?.targetLang || targetLang,
           baseLang,
         }),
@@ -402,6 +450,8 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
       if (!res.ok) throw new Error('Could not load remaining words.');
       const data = await res.json();
       const fetched: StoryDictionaryEntry[] = Array.isArray(data.entries) ? data.entries : [];
+      const isPartial = Boolean(data.partial);
+      setWasPartialFetch(isPartial);
 
       const existingMap = new Map<string, StoryDictionaryEntry>(zeroTokenMap);
       entries.forEach((e) => existingMap.set(normalizeLookupKey(e.word), e));
@@ -409,6 +459,9 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
       setEntries(merged);
       if (merged.length > 0) {
         saveCachedStoryDictionary(storyKey, baseLang, merged);
+        if (!isPartial) {
+          markStoryDictionaryComplete(storyKey, baseLang);
+        }
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to load remaining words.');
@@ -726,8 +779,8 @@ export const StoryDictionaryModal: React.FC<StoryDictionaryModalProps> = ({
                 );
               })}
 
-              {/* Lazy load button for extra-long Max (~40 sentence) stories */}
-              {remainingUntranslated.length > 0 && (
+              {/* Fallback retry button only if a partial failure left words untranslated */}
+              {wasPartialFetch && remainingUntranslated.length > 0 && (
                 <div className="pt-2 text-center">
                   <button
                     type="button"

@@ -407,6 +407,56 @@ export const ScrambleExercise: React.FC<ScrambleExerciseProps> = ({
             badgeClass += ' ring-2 ring-blue-500 ring-offset-1 bg-blue-50';
           }
 
+          if (isTileCorrect) {
+            const showTick = isLockedCorrect || (isSolved && isEasyMode);
+            return (
+              <span
+                key={slotIdx}
+                draggable={!isSolved && !isLockedCorrect}
+                onDragStart={(e) => handleDragStart(e, pos)}
+                onDragEnd={handleDragEnd}
+                onDragOver={(e) => handleDragOver(e, slotIdx)}
+                onDragLeave={(e) => handleDragLeave(e, slotIdx)}
+                onDrop={(e) => handleDrop(e, slotIdx)}
+                className={`inline-flex items-stretch h-9 rounded-lg border font-semibold text-sm select-none shadow-xs overflow-hidden transition-colors ${badgeClass}`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onWordClick) {
+                      onWordClick(word.text, sentenceIndex);
+                    }
+                  }}
+                  title={t.tapWordHint}
+                  className={`inline-flex items-center justify-center h-full no-underline hover:no-underline ${
+                    showTick ? 'ps-3 pe-1.5' : 'px-3 min-w-[50px]'
+                  } ${
+                    onWordClick
+                      ? 'cursor-pointer hover:bg-emerald-200/70 active:bg-emerald-200/90'
+                      : 'cursor-default'
+                  } transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600`}
+                >
+                  <span>{word.text}</span>
+                </button>
+                {showTick && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSpeakText(word.text);
+                    }}
+                    title={t.wordAudioTooltip}
+                    aria-label={`${t.wordAudioTooltip}: ${word.text}`}
+                    className="inline-flex items-center justify-center h-full px-2 border-s border-emerald-400/50 text-xs font-bold text-emerald-700 hover:bg-emerald-200/90 hover:text-emerald-950 active:scale-95 transition-all cursor-pointer no-underline hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+                  >
+                    ✓
+                  </button>
+                )}
+              </span>
+            );
+          }
+
           return (
             <button
               type="button"
@@ -417,28 +467,15 @@ export const ScrambleExercise: React.FC<ScrambleExerciseProps> = ({
               onDragOver={(e) => handleDragOver(e, slotIdx)}
               onDragLeave={(e) => handleDragLeave(e, slotIdx)}
               onDrop={(e) => handleDrop(e, slotIdx)}
-              onClick={() => {
-                if (isTileCorrect && onWordClick) {
-                  onWordClick(word.text, sentenceIndex);
-                } else {
-                  returnTile(slotIdx);
-                }
-              }}
-              title={
-                isTileCorrect
-                  ? t.tapWordHint
-                  : t.tapToReturnTile
-              }
+              onClick={() => returnTile(slotIdx)}
+              title={t.tapToReturnTile}
               className={`inline-flex items-center justify-center min-w-[50px] h-9 px-3 rounded-lg border font-semibold text-sm select-none shadow-xs transition-all active:scale-95 ${
-                isTileCorrect
-                  ? 'cursor-pointer hover:underline hover:ring-2 hover:ring-emerald-400/50'
-                  : !isSolved && !isLockedCorrect
+                !isSolved && !isLockedCorrect
                   ? 'cursor-grab active:cursor-grabbing'
                   : 'cursor-default'
               } ${badgeClass}`}
             >
               <span className="pointer-events-none">{word.text}</span>
-              {(isLockedCorrect || (isSolved && isEasyMode)) && <span className="ml-1 text-xs pointer-events-none">✓</span>}
             </button>
           );
         })}

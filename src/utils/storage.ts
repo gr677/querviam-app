@@ -375,3 +375,34 @@ export function saveCachedStoryDictionary(storyKey: string, baseLang: string, en
   }
 }
 
+const STORY_DICT_COMPLETE_KEY = 'impara_story_dict_complete_v1';
+
+export function isStoryDictionaryComplete(storyKey: string, baseLang: string): boolean {
+  try {
+    if (!storyKey) return false;
+    const raw = localStorage.getItem(STORY_DICT_COMPLETE_KEY);
+    if (!raw) return false;
+    const all = JSON.parse(raw);
+    const id = buildDictionaryCacheId(storyKey, baseLang);
+    return Boolean(all[id]);
+  } catch {
+    return false;
+  }
+}
+
+export function markStoryDictionaryComplete(storyKey: string, baseLang: string): void {
+  try {
+    if (!storyKey) return;
+    const raw = localStorage.getItem(STORY_DICT_COMPLETE_KEY);
+    const all = raw ? JSON.parse(raw) : {};
+    const id = buildDictionaryCacheId(storyKey, baseLang);
+    all[id] = true;
+    const keys = Object.keys(all);
+    if (keys.length > 60) {
+      for (const oldKey of keys.slice(0, keys.length - 60)) {
+        delete all[oldKey];
+      }
+    }
+    localStorage.setItem(STORY_DICT_COMPLETE_KEY, JSON.stringify(all));
+  } catch {}
+}
