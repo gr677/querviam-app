@@ -1136,6 +1136,31 @@ export default function App() {
     };
   }, [currentStoryKey, scrollStoryToTop]);
 
+  const prevPracticeModeRef = useRef<PracticeMode>(practiceMode);
+  useEffect(() => {
+    const prev = prevPracticeModeRef.current;
+    prevPracticeModeRef.current = practiceMode;
+    if (prev === practiceMode) return;
+    const isStandaloneTransition =
+      practiceMode === 'wordMatch' ||
+      practiceMode === 'crossword' ||
+      practiceMode === 'quiz' ||
+      prev === 'wordMatch' ||
+      prev === 'crossword' ||
+      prev === 'quiz';
+    if (!isStandaloneTransition) return;
+    scrollStoryToTop();
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const rafId = requestAnimationFrame(() => {
+      scrollStoryToTop();
+      timerId = setTimeout(scrollStoryToTop, 60);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [practiceMode, scrollStoryToTop]);
+
   const scrollSentenceIntoCenter = (index: number) => {
     const el = sentenceElementsRef.current[index];
     const container = storyScrollRef.current;
@@ -2788,6 +2813,17 @@ export default function App() {
 
   // Practice mode selection handler
   const handleSelectPracticeMode = (mode: PracticeMode) => {
+    const isStandaloneTransition =
+      mode !== practiceMode &&
+      (mode === 'wordMatch' ||
+        mode === 'crossword' ||
+        mode === 'quiz' ||
+        practiceMode === 'wordMatch' ||
+        practiceMode === 'crossword' ||
+        practiceMode === 'quiz');
+    if (isStandaloneTransition) {
+      scrollStoryToTop();
+    }
     setPracticeMode(mode);
     setLastPracticeMode(mode);
     setHasCelebrated(false);
