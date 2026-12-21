@@ -2674,7 +2674,10 @@ CRITICAL INSTRUCTIONS & FACT-CHECKING REQUIREMENTS:
         return res.status(400).json({ error: 'Word is required' });
       }
 
-      const cleanWord = (word || '').replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]/g, '').trim();
+      const cleanWord = String(word || '')
+        .trim()
+        .replace(/^[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]+|[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]+$/g, '')
+        .trim();
       if (!cleanWord) {
         return res.status(400).json({ error: 'Valid word is required' });
       }
@@ -2717,11 +2720,14 @@ CRITICAL INSTRUCTIONS & FACT-CHECKING REQUIREMENTS:
 
       const apiKey = process.env.GEMINI_API_KEY;
       if (!apiKey) {
-        const trans = quickDictionary[cleanWord.toLowerCase()] || cleanWord;
-        return res.json({ translation: trans, doubleChecked: false });
+        const quickHit = quickDictionary[cleanWord.toLowerCase()];
+        if (quickHit) {
+          return res.json({ translation: quickHit, doubleChecked: false });
+        }
+        return res.json({ translation: '', doubleChecked: false, failed: true });
       }
 
-      const prompt = `You are a precision bilingual lexicographer and translator.
+      const basePrompt = `You are a precision bilingual lexicographer and translator.
 Target Language to translate from: ${targetLang}
 Reference Language to translate into: ${baseLang}
 
@@ -2731,13 +2737,15 @@ Specific Word to Translate: "${cleanWord}"
 
 CRITICAL INSTRUCTIONS:
 1. Translate ONLY the specific word "${cleanWord}" into "${baseLang}" as it precisely functions in this sentence context.
-2. DO NOT return the original foreign word "${cleanWord}" in ${targetLang}. For example, if the Italian word is "vissute", translate it into English as "lived" (or the appropriate participle in English matching the sentence), NEVER return "vissute".
-3. Provide the most natural, idiomatic contextual translation (1 to 3 words maximum) in ${baseLang}.
-4. Specify the grammatical partOfSpeech (verb participle, adjective, noun, adverb, etc.).
+2. NEVER leave a foreign word untranslated. For example, if the Italian word is "vissute", translate it into English as "lived", NEVER return "vissute".
+3. Exception: ONLY return the exact same spelling if the word is genuinely identical in "${baseLang}" (for example a proper noun/name like "Marco" or "Paris", or an exact cognate/loanword like "hotel", "taxi", "radio", "piano", "film", "bar", "menu"). In that case, set "sameSpellingInBothLanguages": true.
+4. Provide the most natural, idiomatic contextual translation (1 to 3 words maximum) in ${baseLang}.
+5. Specify the grammatical partOfSpeech (verb participle, adjective, noun, proper noun, adverb, etc.).
 
 Return a JSON object with:
 - "translation": the exact accurate translation in ${baseLang}
 - "partOfSpeech": grammatical category
+- "sameSpellingInBothLanguages": true ONLY if the word is legitimately spelled the same in both languages (proper noun, cognate, or loanword)
 - "doubleChecked": true`;
 
       const translateSchema = {
@@ -2745,28 +2753,65 @@ Return a JSON object with:
         properties: {
           translation: { type: Type.STRING },
           partOfSpeech: { type: Type.STRING },
+          sameSpellingInBothLanguages: { type: Type.BOOLEAN },
           doubleChecked: { type: Type.BOOLEAN },
         },
         required: ['translation'],
       };
 
       const ai = createGeminiClient(apiKey);
-
       const candidateModels = ACTIVE_GEMINI_TEXT_MODELS;
-      let result = null;
+      const isSameLang = targetLang.toLowerCase() === baseLang.toLowerCase();
+
+      const parseTranslationResponse = (rawText: string) => {
+        let clean = rawText.trim();
+        if (clean.startsWith('```json')) clean = clean.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
+        if (clean.startsWith('```')) clean = clean.replace(/^```\s*/, '').replace(/```\s*$/, '').trim();
+        const parsed = JSON.parse(clean);
+        const trans = String(parsed.translation || '').trim();
+        let pos = String(parsed.partOfSpeech || '').trim();
+        if (pos.length > 30) {
+          pos = pos.split(/[,.;:\n]/)[0].trim().slice(0, 30);
+        }
+        const isIdentity = !isSameLang && trans.toLowerCase() === cleanWord.toLowerCase();
+        const confirmedSameSpelling =
+          Boolean(parsed.sameSpellingInBothLanguages) ||
+          /proper\s*noun|name|cognate|loanword|borrow/i.test(pos);
+        return { trans, pos, isIdentity, confirmedSameSpelling };
+      };
+
+      let bestValid: { translation: string; partOfSpeech: string; doubleChecked: boolean } | null = null;
+      let sawIdentityEcho = false;
 
       for (const model of candidateModels) {
         for (let attempt = 1; attempt <= 2; attempt++) {
           try {
-            result = await ai.models.generateContent({
+            const promptToSend =
+              attempt === 2 && sawIdentityEcho
+                ? `${basePrompt}\n\nIMPORTANT RETRY: Your previous reply echoed "${cleanWord}" unchanged. Double-check carefully: provide its actual ${baseLang} meaning (do NOT echo unless it is truly a proper noun, cognate, or loanword spelled identically in ${baseLang}).`
+                : basePrompt;
+            const result = await ai.models.generateContent({
               model,
-              contents: prompt,
+              contents: promptToSend,
               config: {
                 responseMimeType: 'application/json',
                 responseSchema: translateSchema,
               }
             });
-            if (result && result.text) break;
+            if (result && result.text) {
+              const { trans, pos, isIdentity, confirmedSameSpelling } = parseTranslationResponse(result.text);
+              if (trans && (!isIdentity || confirmedSameSpelling)) {
+                bestValid = {
+                  translation: trans,
+                  partOfSpeech: pos || 'word',
+                  doubleChecked: true,
+                };
+                break;
+              }
+              if (isIdentity) {
+                sawIdentityEcho = true;
+              }
+            }
           } catch (e: any) {
             console.warn(`Translation with ${model} (attempt ${attempt}) failed:`, e.message);
             if (attempt < 2) {
@@ -2774,47 +2819,35 @@ Return a JSON object with:
             }
           }
         }
-        if (result && result.text) break;
+        if (bestValid) break;
       }
 
-      if (result && result.text) {
-        let clean = result.text.trim();
-        if (clean.startsWith('```json')) clean = clean.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
-        if (clean.startsWith('```')) clean = clean.replace(/^```\s*/, '').replace(/```\s*$/, '').trim();
-        const parsed = JSON.parse(clean);
-        const trans = (parsed.translation || '').trim();
-        // Prevent identity translation bug where foreign word is returned verbatim
-        const isIdentity = trans.toLowerCase() === cleanWord.toLowerCase() && targetLang.toLowerCase() !== baseLang.toLowerCase();
-        if (trans && !isIdentity) {
-          let pos = (parsed.partOfSpeech || '').trim();
-          if (pos.length > 30) {
-            pos = pos.split(/[,.;:\n]/)[0].trim().slice(0, 30);
-          }
-          const payload = {
-            translation: trans,
-            partOfSpeech: pos || 'word',
-            doubleChecked: true
-          };
-          setWordTranslationCache(cacheKey, payload);
-          return res.json(payload);
-        }
+      if (bestValid) {
+        setWordTranslationCache(cacheKey, bestValid);
+        return res.json(bestValid);
       }
 
-      // Fallback to quick dictionary or context extraction
-      const fallbackTrans = quickDictionary[cleanWord.toLowerCase()] || cleanWord;
-      const fallbackPayload = {
-        translation: fallbackTrans,
-        partOfSpeech: 'participle / word',
-        doubleChecked: quickDictionary[cleanWord.toLowerCase()] !== undefined,
-      };
-      if (quickDictionary[cleanWord.toLowerCase()]) {
+      // Fallback to quick dictionary if available
+      const quickHit = quickDictionary[cleanWord.toLowerCase()];
+      if (quickHit) {
+        const fallbackPayload = {
+          translation: quickHit,
+          partOfSpeech: 'participle / word',
+          doubleChecked: true,
+        };
         setWordTranslationCache(cacheKey, fallbackPayload);
+        return res.json(fallbackPayload);
       }
-      return res.json(fallbackPayload);
+
+      return res.json({
+        translation: '',
+        partOfSpeech: '',
+        doubleChecked: false,
+        failed: true,
+      });
     } catch (err: any) {
       console.error('Word Translate Error:', err);
-      const cleanWord = (req.body?.word || '').replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]/g, '').trim();
-      res.json({ translation: cleanWord, doubleChecked: false });
+      res.json({ translation: '', doubleChecked: false, failed: true });
     }
   });
 

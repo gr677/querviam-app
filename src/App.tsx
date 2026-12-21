@@ -4467,7 +4467,7 @@ export default function App() {
                   onSpeak={(txt) => speakText(txt)}
                   onSpeakSentence={(idx) => repeatSentence(idx)}
                   onWordClick={(word, sIdx, questionContext) => {
-                    const clean = word.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]/g, '').trim();
+                    const clean = (splitWordPunctuation(word.trim()).core || word.trim()).trim();
                     if (!clean) return;
                     const foundHl = customHighlights.find(
                       (h) =>
@@ -4611,7 +4611,7 @@ export default function App() {
                             onUnsolve={handleExerciseUnsolved}
                             onSpeakText={(txt, customRate) => speakText(txt, undefined, 1, customRate)}
                             onWordClick={(word, sIdx) => {
-                              const clean = word.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]/g, '').trim();
+                              const clean = (splitWordPunctuation(word.trim()).core || word.trim()).trim();
                               const foundHl = customHighlights.find(
                                 (h) =>
                                   (h.sentenceIndex === sIdx && h.word.toLowerCase() === clean.toLowerCase()) ||
@@ -5339,11 +5339,13 @@ export default function App() {
       {/* Custom Vocabulary Highlighter Popover */}
       {highlighterPopoverWord && (
         <HighlightPopover
+          key={`${highlighterPopoverWord.sentenceIndex}-${highlighterPopoverWord.word}`}
           word={highlighterPopoverWord.word}
           sentenceIndex={highlighterPopoverWord.sentenceIndex}
           existingHighlight={highlighterPopoverWord.existing}
           baseLang={baseLang}
           targetLang={currentStory?._meta?.targetLang || targetLang}
+          storyKey={currentStoryKey}
           sentenceContext={highlighterPopoverWord.sentenceContext || currentStory?.sentences[highlighterPopoverWord.sentenceIndex]?.target || ''}
           sentenceTranslation={currentStory?.sentences[highlighterPopoverWord.sentenceIndex]?.en || ''}
           onSaveHighlight={(hl) => {

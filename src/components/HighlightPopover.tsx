@@ -24,10 +24,11 @@ import {
 import { CustomHighlight, EtymologyInfo, PronunciationGuideInfo } from '../types';
 import { getT } from '../utils/translations';
 import { getQuickTranslation } from '../utils/quickDictionary';
-import { isCjkText, getWordPinyin } from '../utils/textUtils';
+import { isCjkText, getWordPinyin, splitWordPunctuation } from '../utils/textUtils';
 import { getQuickPronunciationGuide } from '../utils/pronunciationUtils';
 import { IsolatedWordPronunciationChecker } from './IsolatedWordPronunciationChecker';
 import { logAnalyticsEvent } from '../utils/analytics';
+import { getCachedStoryDictionary } from '../utils/storage';
 
 interface HighlightPopoverProps {
   word: string;
@@ -35,6 +36,7 @@ interface HighlightPopoverProps {
   existingHighlight?: CustomHighlight;
   baseLang: string;
   targetLang?: string;
+  storyKey?: string;
   sentenceContext?: string;
   sentenceTranslation?: string;
   onSaveHighlight: (highlight: CustomHighlight) => void;
@@ -56,6 +58,7 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
   existingHighlight,
   baseLang,
   targetLang = 'Italian',
+  storyKey = '',
   sentenceContext = '',
   sentenceTranslation = '',
   onSaveHighlight,
@@ -65,20 +68,52 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
 }) => {
   const t = getT(baseLang);
 
-  const cleanWord = word.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]/g, '').trim();
+  const trimmedInput = word.trim();
+  const { core: strippedCore } = splitWordPunctuation(trimmedInput);
+  const cleanWord = (
+    strippedCore ||
+    trimmedInput.replace(/^[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]+|[.,\/#!$%\^&\*;:{}=\-_`~()?"'«»，。！？、“”‘’：；《》（）…—]+$/g, '')
+  ).trim();
   const isCjk = isCjkText(cleanWord, targetLang);
   const wordPinyin = isCjk ? getWordPinyin(cleanWord) : '';
-  const initialQuick = !existingHighlight?.translation ? getQuickTranslation(cleanWord, targetLang, baseLang) : null;
+
+  const initialFallback = React.useMemo(() => {
+    if (existingHighlight?.translation || !cleanWord) return null;
+    const quick = getQuickTranslation(cleanWord, targetLang, baseLang);
+    if (quick) return quick;
+    if (storyKey) {
+      const cachedEntries = getCachedStoryDictionary(storyKey, baseLang);
+      if (cachedEntries && cachedEntries.length > 0) {
+        const lower = cleanWord.toLowerCase();
+        const sameSentenceHit = cachedEntries.find(
+          (e) =>
+            e.sentenceIndex === sentenceIndex &&
+            e.meaning?.trim() &&
+            (e.word?.trim().toLowerCase() === lower || e.baseForm?.trim().toLowerCase() === lower)
+        );
+        if (sameSentenceHit?.meaning) return sameSentenceHit.meaning.trim();
+        const anyHit = cachedEntries.find(
+          (e) =>
+            e.meaning?.trim() &&
+            (e.word?.trim().toLowerCase() === lower || e.baseForm?.trim().toLowerCase() === lower)
+        );
+        if (anyHit?.meaning) return anyHit.meaning.trim();
+      }
+    }
+    return null;
+  }, [existingHighlight?.translation, cleanWord, targetLang, baseLang, storyKey, sentenceIndex]);
 
   const [selectedColor, setSelectedColor] = useState<'amber' | 'emerald' | 'indigo' | 'rose'>(
     existingHighlight?.color || 'amber'
   );
   const [note, setNote] = useState<string>(existingHighlight?.note || '');
   const [customTranslation, setCustomTranslation] = useState<string>(
-    existingHighlight?.translation || initialQuick || ''
+    existingHighlight?.translation || initialFallback || ''
   );
   const [isSaved, setIsSaved] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState(false);
+  const [translateRetryNonce, setTranslateRetryNonce] = useState(0);
   const [isDoubleChecked, setIsDoubleChecked] = useState(Boolean(existingHighlight?.translation));
 
   // Pronunciation & Articulatory Tongue Guide
@@ -101,6 +136,7 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
     if (existingHighlight?.translation) {
       setCustomTranslation(existingHighlight.translation);
       setIsDoubleChecked(true);
+      setTranslateError(false);
       return;
     }
 
@@ -108,16 +144,20 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
 
     logAnalyticsEvent('word_lookup', { word: cleanWord, targetLang });
 
-    if (initialQuick && !customTranslation) {
-      setCustomTranslation(initialQuick);
+    if (initialFallback) {
+      setCustomTranslation((prev) => prev || initialFallback);
     }
 
     let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
     setIsTranslating(true);
+    setTranslateError(false);
 
     fetch('/api/word-translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify({
         word: cleanWord,
         targetLang,
@@ -131,32 +171,55 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
         return res.json();
       })
       .then((data) => {
-        if (isMounted && data && data.translation) {
-          const trans = data.translation.trim();
-          // Avoid echoing back the identical target word as an English translation
-          const isIdentical = trans.toLowerCase() === cleanWord.toLowerCase() && targetLang.toLowerCase() !== baseLang.toLowerCase();
-          if (!isIdentical) {
-            setCustomTranslation(trans);
-            setIsDoubleChecked(Boolean(data.doubleChecked));
-          } else if (initialQuick && !customTranslation) {
-            setCustomTranslation(initialQuick);
-          }
+        if (!isMounted) return;
+        const trans = typeof data?.translation === 'string' ? data.translation.trim() : '';
+        const verified = Boolean(data?.doubleChecked);
+        const isIdentical =
+          trans.toLowerCase() === cleanWord.toLowerCase() &&
+          targetLang.toLowerCase() !== baseLang.toLowerCase();
+
+        // Trust server-verified translations even when spelling matches (e.g., proper nouns or cognates)
+        if (trans && !data?.failed && (!isIdentical || verified)) {
+          setCustomTranslation(trans);
+          setIsDoubleChecked(verified);
+          setTranslateError(false);
+        } else if (initialFallback) {
+          setCustomTranslation((prev) => prev || initialFallback);
+          setTranslateError(false);
+        } else {
+          setTranslateError(true);
         }
       })
       .catch((err) => {
         console.warn('Auto-translate error:', err);
-        if (isMounted && initialQuick && !customTranslation) {
-          setCustomTranslation(initialQuick);
+        if (!isMounted) return;
+        if (initialFallback) {
+          setCustomTranslation((prev) => prev || initialFallback);
+          setTranslateError(false);
+        } else {
+          setTranslateError(true);
         }
       })
       .finally(() => {
+        window.clearTimeout(timeoutId);
         if (isMounted) setIsTranslating(false);
       });
 
     return () => {
       isMounted = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [cleanWord, targetLang, baseLang, sentenceContext, sentenceTranslation, existingHighlight]);
+  }, [
+    cleanWord,
+    targetLang,
+    baseLang,
+    sentenceContext,
+    sentenceTranslation,
+    existingHighlight,
+    initialFallback,
+    translateRetryNonce,
+  ]);
 
   // Deep Phonetician Advice Fetch with guaranteed 3-second delay for advert visibility
   const handleFetchPhonetician = async () => {
@@ -672,13 +735,34 @@ export const HighlightPopover: React.FC<HighlightPopoverProps> = ({
                     {t.verifyingBadge}
                   </span>
                 )}
+                {!isTranslating && translateError && !customTranslation.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setTranslateRetryNonce((n) => n + 1)}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded cursor-pointer transition"
+                  >
+                    <RefreshCw className="w-2.5 h-2.5" />
+                    <span>Retry</span>
+                  </button>
+                )}
               </div>
             </div>
             <input
               type="text"
               value={customTranslation}
-              onChange={(e) => setCustomTranslation(e.target.value)}
-              placeholder={isTranslating ? t.verifyingTranslationPlaceholder : t.wordTranslationPlaceholder}
+              onChange={(e) => {
+                setCustomTranslation(e.target.value);
+                if (translateError && e.target.value.trim()) {
+                  setTranslateError(false);
+                }
+              }}
+              placeholder={
+                isTranslating
+                  ? t.verifyingTranslationPlaceholder
+                  : translateError
+                  ? 'Translation unavailable — tap Retry or type here'
+                  : t.wordTranslationPlaceholder
+              }
               className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#008450] text-slate-900 transition font-medium"
             />
           </div>
