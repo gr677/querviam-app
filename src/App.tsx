@@ -5354,7 +5354,7 @@ export default function App() {
             setCustomHighlights((prev) => prev.filter((h) => h.id !== id));
             setHighlighterPopoverWord(null);
           }}
-          onSpeak={(txt, rate) => speakText(txt, undefined, rate)}
+          onSpeak={(txt, rate) => speakText(txt, undefined, 1, rate)}
           onClose={() => setHighlighterPopoverWord(null)}
         />
       )}
