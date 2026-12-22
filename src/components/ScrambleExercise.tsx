@@ -418,7 +418,7 @@ export const ScrambleExercise: React.FC<ScrambleExerciseProps> = ({
                 onDragOver={(e) => handleDragOver(e, slotIdx)}
                 onDragLeave={(e) => handleDragLeave(e, slotIdx)}
                 onDrop={(e) => handleDrop(e, slotIdx)}
-                className={`inline-flex items-stretch h-9 rounded-lg border font-semibold text-sm select-none shadow-xs overflow-hidden transition-colors ${badgeClass}`}
+                className={`inline-flex items-stretch h-10 sm:h-9 rounded-lg border font-semibold text-sm select-none shadow-xs overflow-hidden transition-colors ${badgeClass}`}
               >
                 <button
                   type="button"
@@ -429,8 +429,8 @@ export const ScrambleExercise: React.FC<ScrambleExerciseProps> = ({
                     }
                   }}
                   title={t.tapWordHint}
-                  className={`inline-flex items-center justify-center h-full no-underline hover:no-underline ${
-                    showTick ? 'ps-3 pe-1.5' : 'px-3 min-w-[50px]'
+                  className={`inline-flex items-center justify-center h-full touch-manipulation no-underline hover:no-underline ${
+                    showTick ? 'ps-3 pe-2 sm:pe-1.5' : 'px-3 min-w-[50px]'
                   } ${
                     onWordClick
                       ? 'cursor-pointer hover:bg-emerald-200/70 active:bg-emerald-200/90'
@@ -448,7 +448,7 @@ export const ScrambleExercise: React.FC<ScrambleExerciseProps> = ({
                     }}
                     title={t.wordAudioTooltip}
                     aria-label={`${t.wordAudioTooltip}: ${word.text}`}
-                    className="inline-flex items-center justify-center h-full px-2 border-s border-emerald-400/50 text-xs font-bold text-emerald-700 hover:bg-emerald-200/90 hover:text-emerald-950 active:scale-95 transition-all cursor-pointer no-underline hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+                    className="inline-flex items-center justify-center h-full min-w-[38px] sm:min-w-[30px] px-2.5 sm:px-2 border-s border-emerald-500/40 bg-emerald-200/35 sm:bg-emerald-200/20 text-sm sm:text-xs font-extrabold text-emerald-800 hover:bg-emerald-200/90 hover:text-emerald-950 active:bg-emerald-300/80 active:scale-95 transition-all cursor-pointer touch-manipulation no-underline hover:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
                   >
                     ✓
                   </button>
